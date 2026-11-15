@@ -1,0 +1,76 @@
+@startuml modelo_diapo
+' Versión para diapositivas de modelo_logico.puml: mismas tablas, claves y restricciones, sin tipos de columna.
+!pragma layout smetana
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 20
+skinparam classBackgroundColor #EEF4FB
+skinparam classBorderColor #2F5597
+skinparam ArrowColor #2F5597
+hide circle
+hide methods
+left to right direction
+
+entity "usuario" as U {
+  * id <<PK>>
+  --
+  username <<UQ>>
+  password «Argon2id»
+  rol «CHECK»
+  area_id <<FK>>
+}
+entity "area" as A {
+  * id <<PK>>
+  --
+  nombre <<UQ>>
+}
+entity "tipotrabajo" as T {
+  * id <<PK>>
+  --
+  nombre <<UQ>>
+}
+entity "etapaplantilla" as E {
+  * id <<PK>>
+  --
+  tipo_id <<FK>>
+  area_id <<FK>>
+  UQ (tipo_id, secuencia)
+}
+entity "orden" as O {
+  * id <<PK>>
+  --
+  codigo <<UQ>>
+  tipo_id · etapa_actual_id <<FK>>
+  asignado_a_id · creada_por_id <<FK>>
+  ficha «jsonb»
+  estado · prioritaria · motivo_detencion
+  CHECK cantidad > 0
+  CHECK etapa solo en producción
+}
+entity "evento" as V {
+  * id <<PK>>
+  --
+  orden_id · usuario_id <<FK>>
+  accion · detalle «jsonb»
+  «trigger: solo inserción»
+}
+entity "versiondiseno" as F {
+  * id <<PK>>
+  --
+  orden_id · subida_por_id <<FK>>
+  archivo · sha256 · estado
+  UQ (orden_id, numero)
+  UQ parcial: una abierta por orden
+}
+
+A |o--o{ U
+T ||--|{ E
+A ||--o{ E
+T ||--o{ O
+E |o--o{ O
+U ||--o{ O
+O ||--o{ V
+U ||--o{ V
+O ||--o{ F
+U ||--o{ F
+@enduml

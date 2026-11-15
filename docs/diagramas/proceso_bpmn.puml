@@ -1,0 +1,56 @@
+@startuml proceso_bpmn
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam activityBackgroundColor #EEF4FB
+skinparam activityBorderColor #2F5597
+title Vista de procesos — Flujo de una orden de trabajo (notación BPMN simplificada con carriles)
+
+|Ventas|
+start
+:Registrar orden con ficha\n(HU01);
+|Sistema|
+if (¿Campos obligatorios completos?) then (no)
+  :Indicar campos faltantes;
+  |Ventas|
+  :Completar ficha;
+  |Sistema|
+else (sí)
+endif
+:Generar código OT y dejar\n"Pendiente de liberación"\n+ evento CREADA;
+|Diseño|
+:Preparar versión del diseño;
+|Coordinación|
+if (¿Validación interna OK? (S1)) then (no)
+  :Rechazar con comentario;
+  |Diseño|
+  :Corregir diseño;
+  |Coordinación|
+else (sí)
+endif
+|Ventas|
+:Registrar respuesta del cliente\n(si pide cambios, vuelve a Diseño);
+|Coordinación|
+:Liberar orden (HU02;\nsolo con diseño aceptado);
+|Sistema|
+:Poner orden en la cola del área\nde la primera etapa + evento LIBERADA;
+repeat
+  |Operario / Diseño (área)|
+  :Ver "Mi área" y tomar\nla siguiente tarea (HU03);
+  :Ejecutar la etapa;
+  if (¿Problema? (S2)) then (sí)
+    :Detener con comentario\n(aviso en el tablero);
+    |Coordinación|
+    :Resolver y reanudar;
+    |Operario / Diseño (área)|
+  else (no)
+  endif
+  :Marcar "Terminar etapa"\n(2 toques);
+  |Sistema|
+  :Registrar evento AVANZADA\n(usuario, fecha, origen → destino);
+repeat while (¿Existe etapa siguiente?) is (sí: pasa a la cola\ndel área siguiente)
+->no;
+:Estado TERMINADA;
+|Ventas|
+:Coordinar entrega al cliente;
+stop
+@enduml

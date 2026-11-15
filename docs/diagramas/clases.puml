@@ -1,0 +1,129 @@
+@startuml clases
+!pragma layout smetana
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam classAttributeIconSize 0
+skinparam classBackgroundColor #EEF4FB
+skinparam classBorderColor #2F5597
+hide empty members
+title Vista lógica — Diagrama de clases de diseño
+
+package "cuentas" {
+  enum Rol {
+    ADMIN
+    COORDINACION
+    VENTAS
+    DISENO
+    OPERARIO
+    PANTALLA
+  }
+  class Usuario {
+    username : str
+    nombre : str
+    rol : Rol
+    password : hash Argon2
+    is_active : bool
+    --
+    requiere_area() : bool
+  }
+  class Permisos <<módulo>> {
+    MATRIZ : dict[Accion, set[Rol]]
+    --
+    puede(usuario, accion, orden) : bool
+    exigir(usuario, accion, orden) «403 si no»
+    requiere_permiso(accion) <<decorador>>
+  }
+}
+
+package "produccion" {
+  class Area {
+    nombre : str
+    orden : int
+    activa : bool
+  }
+  class TipoTrabajo {
+    nombre : str
+    descripcion : str
+    activo : bool
+    --
+    primera_etapa() : EtapaPlantilla
+  }
+  class EtapaPlantilla {
+    secuencia : int
+    nombre : str
+    --
+    siguiente() : EtapaPlantilla
+  }
+  enum EstadoOrden {
+    PENDIENTE_LIBERACION
+    EN_PRODUCCION
+    TERMINADA
+  }
+  class Orden {
+    codigo : str «OT-0001»
+    producto : str
+    cantidad : int
+    tecnica : str
+    materiales : str
+    fecha_entrega : date
+    ficha : JSON
+    estado : EstadoOrden
+    prioritaria : bool
+    motivo_detencion : str «vacío = no detenida»
+    creada_en : datetime
+    --
+    etapa_siguiente() : EtapaPlantilla
+    detenida : bool
+  }
+  class Evento <<solo inserción>> {
+    accion : str
+    detalle : JSON
+    fecha : datetime
+  }
+  enum EstadoDiseno {
+    POR_VALIDAR
+    VALIDADA
+    ACEPTADA
+    RECHAZADA
+  }
+  class VersionDiseno {
+    numero : int
+    archivo : ruta «media/disenos/uuid.ext»
+    nombre_original : str
+    sha256 : str
+    estado : EstadoDiseno
+    comentario : str
+  }
+  class ServicioOrdenes <<servicio>> {
+    crear_orden(usuario, datos) : Orden
+    liberar(orden, usuario) «exige diseño aceptado»
+    tomar(orden, usuario) : Orden
+    avanzar(orden, usuario, etapa_esperada) : Orden
+    priorizar(orden, usuario, persona) : Orden
+    detener(orden, usuario, motivo) : Orden
+    reanudar(orden, usuario) : Orden
+    subir_diseno(orden, usuario, archivo) : Orden
+    validar_diseno(orden, usuario, aprobado, comentario)
+    respuesta_cliente(orden, usuario, aprobado, comentario)
+  }
+}
+
+Usuario --> Rol
+Usuario "0..*" --> "0..1" Area : pertenece a
+TipoTrabajo "1" *-- "1..*" EtapaPlantilla : define ruta
+EtapaPlantilla "0..*" --> "1" Area : se ejecuta en
+Orden "0..*" --> "1" TipoTrabajo : es de
+Orden "0..*" --> "0..1" EtapaPlantilla : etapa actual
+Orden "0..*" --> "1" Usuario : creada por
+Orden "0..*" --> "0..1" Usuario : asignada a
+Orden --> EstadoOrden
+Orden "1" *-- "0..*" Evento : historial
+Evento "0..*" --> "1" Usuario : autor
+Evento "0..*" --> "0..2" EtapaPlantilla : origen / destino
+Orden "1" *-- "0..*" VersionDiseno : versiones
+VersionDiseno --> EstadoDiseno
+VersionDiseno "0..*" --> "1" Usuario : subida por
+ServicioOrdenes ..> Permisos : verifica
+ServicioOrdenes ..> Orden : modifica
+ServicioOrdenes ..> Evento : registra
+@enduml

@@ -1,0 +1,36 @@
+{% load static permisos_tags %}<!doctype html>
+<html lang="es"{% if user.rol == 'pantalla' %} class="modo-pantalla"{% endif %}>{# en <html>: los tamaños en rem crecen en la pantalla del taller #}
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}Producción{% endblock %} · Kotoduo</title>
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false}'>{# sin estilos en línea: lo exige el CSP #}
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <script src="{% static 'js/htmx.min.js' %}" defer></script>
+</head>
+<body>
+  {% if user.is_authenticated %}
+  <header class="barra">
+    <a class="marca" href="{% url 'inicio' %}">Kotoduo<span class="marca-sub"> · Producción</span></a>
+    <nav class="menu">
+      {% if user.area_id and user.rol == 'operario' or user.area_id and user.rol == 'diseno' %}
+        <a href="{% url 'mi_area' %}">Mi área</a>
+      {% endif %}
+      <a href="{% url 'tablero' %}">Tablero</a>
+      {% puede user "crear_orden" as puede_crear %}{% if puede_crear %}<a href="{% url 'orden_nueva' %}">Nueva orden</a>{% endif %}
+      {% puede user "administrar" as es_admin %}{% if es_admin %}<a href="{% url 'admin:index' %}">Administración</a>{% endif %}
+    </nav>
+    <div class="usuario">
+      <span class="quien-soy">{{ user.rotulo }}</span>
+      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="btn btn-enlace" type="submit">Salir</button></form>
+    </div>
+  </header>
+  {% endif %}
+  <main class="contenido">
+    {% if messages %}
+      <ul class="mensajes">{% for m in messages %}<li class="mensaje {{ m.tags }}" role="status">{{ m }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% block contenido %}{% endblock %}
+  </main>
+</body>
+</html>

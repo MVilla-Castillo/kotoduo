@@ -1,0 +1,30 @@
+@startuml secuencia_diapo
+' Versión simplificada para diapositivas de secuencia_avanzar.puml (mismo orden de verificaciones que services.avanzar).
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 22
+skinparam sequenceParticipantBackgroundColor #EEF4FB
+skinparam sequenceParticipantBorderColor #2F5597
+skinparam sequenceArrowColor #2F5597
+skinparam sequenceLifeLineBorderColor #8EA6CF
+hide footbox
+
+actor Operario as O
+participant "Vista" as V
+participant "ServicioOrdenes" as S
+database "PostgreSQL" as DB
+
+O -> V : Terminar etapa (POST)
+V -> S : avanzar(orden, etapa vista)
+S -> S : ¿el rol puede avanzar?
+S -> DB : SELECT … FOR UPDATE
+alt otra persona ya la avanzó
+  S --> V : aviso, sin cambios (CP-16)
+else la etapa es de otra área
+  S --> V : 403, sin cambios (CP-15)
+else correcto
+  S -> DB : UPDATE orden + INSERT evento
+  S --> V : pasa al área siguiente
+end
+V --> O : mensaje; el tablero cambia en ≤ 5 s
+@enduml

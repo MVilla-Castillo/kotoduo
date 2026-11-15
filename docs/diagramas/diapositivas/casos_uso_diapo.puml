@@ -1,0 +1,39 @@
+@startuml casos_uso_diapo
+' Versión simplificada para diapositivas de casos_uso.puml: mismos actores y casos, sin códigos RF.
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 22
+skinparam usecaseBackgroundColor #EEF4FB
+skinparam usecaseBorderColor #2F5597
+skinparam ArrowColor #2F5597
+left to right direction
+
+actor "Ventas" as VEN
+actor "Diseño" as DIS
+actor "Coordinación" as COO
+actor "Operario" as OPE
+actor "Pantalla" as PAN
+actor "Administración" as ADM
+
+rectangle "Kotoduo · producción" {
+  usecase "Registrar orden (HU01)" as UC1
+  usecase "Diseño y aceptación (HU05)" as UC8
+  usecase "Liberar, priorizar y asignar (HU02)" as UC2
+  usecase "Ver tablero" as UC4
+  usecase "Mi área: tomar y terminar (HU03)" as UC5
+  usecase "Detener y reanudar (HU04)" as UC7
+  usecase "Usuarios, configuración e historial (HU06)" as UC9
+}
+
+VEN --> UC1
+VEN --> UC8
+DIS --> UC8
+DIS --> UC5
+COO --> UC2
+COO --> UC8
+COO --> UC7
+OPE --> UC5
+OPE --> UC7
+PAN --> UC4
+ADM --> UC9
+@enduml

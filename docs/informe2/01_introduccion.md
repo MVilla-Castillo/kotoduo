@@ -1,0 +1,5 @@
+# 1. Introducción
+
+Kotoduo fabrica ropa deportiva, corporativa y escolar, publicidad, souvenirs y papelería mediante bordado, sublimación, impresión en gran formato, grabado e instalación de letreros. El Informe 1 concluyó que la producción se detiene porque saber en qué etapa está cada trabajo y qué sigue depende de la presencia de pocas personas, de un Excel y de herramientas sin integración. La causa raíz es la ausencia de un flujo de trabajo formalizado y de una fuente única de información.
+
+Este Informe 2 corresponde a la Unidad 2. Convierte las necesidades N1–N8, las historias HU01–HU06 y los requisitos RF01–RF15 y RNF01–RNF10 del Informe 1 en un diseño verificable según los criterios 2.1.1 a 2.1.6, conservando sus códigos. Como evidencia se construyó un prototipo funcional que cubre el Sprint 1 y adelanta tres historias del Sprint 2: el diseño con aceptación del cliente, la detención con motivo y la prioridad con asignación. El texto distingue lo implementado y ejecutado, lo planificado y lo pendiente de validación con la contraparte.

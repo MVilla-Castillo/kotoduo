@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+app/.env
+app/.venv/
+app/logs/
+app/staticfiles/
+app/media/
+tools/plantuml.jar
+entrega/~$*
+.pytest_cache/
+
+# Fuera del repositorio: material del curso, antecedentes de la empresa y entregables
+ev.1/
+ev.2/
+entrega/
+.env
+*.log

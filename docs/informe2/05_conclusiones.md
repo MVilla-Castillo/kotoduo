@@ -1,0 +1,7 @@
+# 5. Conclusiones
+
+El diseño responde a la causa raíz del diagnóstico —falta de un flujo formalizado y de una fuente única de información— con un núcleo deliberadamente pequeño: órdenes que avanzan por etapas configurables, una vista por área que muestra qué hacer ahora y qué sigue, y un historial que respalda a quien actúa.
+
+Las decisiones técnicas privilegian lo que dos personas pueden construir, probar y mantener: Django, PostgreSQL con JSONB, una web adaptable con refresco cada 5 s y roles fijos con una matriz única. La seguridad se trató como diseño: autorización en el servidor, Argon2id, auditoría de solo inserción y minimización de datos, con estándares verificables y ya implementados. El prototipo recorre el flujo completo, desde el diseño aceptado por el cliente hasta la orden terminada, con detención por motivo y prioridad con asignación, y tiene resultados reales de pruebas unitarias, de integración, de sistema, de rendimiento, de seguridad y de dependencias.
+
+Antes de continuar queda validar con Kotoduo los supuestos S1 a S4, con los que ya se construyeron HU04 y HU05 y se definieron las rutas de etapas, y los pendientes P1 a P4: la matriz con los cambios C3 a C5, la infraestructura, la migración del Excel y el detalle de materiales. También falta la retroalimentación de usuarios reales, R-04 y R-05. La prueba con operarios, CP-22, es el indicador principal del criterio de éxito de la empresa: la independencia de los trabajadores.

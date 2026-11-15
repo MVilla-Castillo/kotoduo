@@ -1,0 +1,24 @@
+{% if pendientes %}
+<section class="columna columna-pendiente">
+  <h2>Pendientes de liberación <span class="contador">{{ pendientes|length }}</span></h2>
+  {% for o in pendientes %}{% include "produccion/_tarjeta.html" %}{% endfor %}
+</section>
+{% endif %}
+{% for area, ordenes in columnas %}
+<section class="columna{% if user.area_id == area.id %} columna-propia{% endif %}">
+  <h2>{{ area }} <span class="contador">{{ ordenes|length }}</span></h2>
+  {% for o in ordenes %}{% include "produccion/_tarjeta.html" %}{% empty %}<p class="vacio">Sin trabajos</p>{% endfor %}
+</section>
+{% endfor %}
+{% if terminadas %}
+<section class="columna columna-terminada">
+  <h2>Terminadas recientes</h2>
+  {% for o in terminadas %}{% include "produccion/_tarjeta.html" %}{% endfor %}
+</section>
+{% endif %}
+{% if vacias %}
+<section class="columna columna-vacias">
+  <h2>Sin trabajos <span class="contador">{{ vacias|length }}</span></h2>
+  <ul>{% for nombre in vacias %}<li>{{ nombre }}</li>{% endfor %}</ul>
+</section>
+{% endif %}

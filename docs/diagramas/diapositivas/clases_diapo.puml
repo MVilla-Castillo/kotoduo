@@ -1,0 +1,57 @@
+@startuml clases_diapo
+' Versión simplificada para diapositivas: mismas clases y relaciones que clases.puml, menos atributos.
+!pragma layout smetana
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 22
+skinparam classAttributeIconSize 0
+skinparam classBackgroundColor #EEF4FB
+skinparam classBorderColor #2F5597
+skinparam ArrowColor #2F5597
+hide circle
+hide empty members
+hide methods
+left to right direction
+
+class "ServicioOrdenes" as S <<servicio>> {
+  crear · liberar · tomar · avanzar
+  priorizar · detener · reanudar
+  subir · validar · respuesta del cliente
+}
+class "Permisos" as P <<matriz única>> {
+  puede: rol × acción × orden
+}
+class Usuario {
+  rol
+  área
+}
+class Area
+class TipoTrabajo
+class EtapaPlantilla {
+  secuencia
+}
+class Orden {
+  estado
+  prioritaria
+  motivo_detencion
+  ficha: JSON
+}
+class VersionDiseno {
+  número · estado
+  SHA-256
+}
+class Evento <<solo inserción>> {
+  acción · detalle · fecha
+}
+
+S ..> P : verifica
+S ..> Orden : cambia
+S ..> Evento : registra
+TipoTrabajo "1" *-- "1..*" EtapaPlantilla : ruta
+EtapaPlantilla "*" --> "1" Area : en
+Orden "*" --> "1" TipoTrabajo
+Orden "*" --> "0..1" EtapaPlantilla : actual
+Orden "1" *-- "*" VersionDiseno
+Orden "1" *-- "*" Evento
+Usuario "*" --> "0..1" Area
+@enduml

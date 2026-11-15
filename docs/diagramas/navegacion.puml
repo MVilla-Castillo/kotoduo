@@ -1,0 +1,27 @@
+@startuml navegacion
+!pragma layout smetana
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam rectangleBackgroundColor #EEF4FB
+skinparam rectangleBorderColor #2F5597
+title Mapa de navegación por rol
+
+rectangle "UI-01\nInicio de sesión" as L
+rectangle "UI-02\nMi área\n(tarea en curso + siguiente)" as M
+rectangle "UI-03\nTablero de producción\n(columnas por área)" as T
+rectangle "UI-04\nNueva orden (ficha)" as N
+rectangle "UI-05\nDetalle de orden\n(ficha, ruta, detener, prioridad,\nhistorial*)" as D
+rectangle "UI-06\nAdministración\n(usuarios, roles, áreas, tipos, etapas)" as A
+rectangle "UI-07\nDiseño (sección del detalle)\n(versiones, validación, aceptación)" as DZ
+
+L --> M : operario / diseño
+L --> T : coordinación / ventas /\nadministración / pantalla
+M --> D : ver ficha
+M --> T : menú
+T --> D : tocar tarjeta
+T --> N : nueva orden\n(ventas, coord., admin.)
+N --> D : guardar
+D --> DZ : diseño, coord., ventas
+T --> A : menú (solo administración)
+D --> T : volver
+@enduml

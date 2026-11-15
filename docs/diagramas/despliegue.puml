@@ -1,0 +1,37 @@
+@startuml despliegue
+!pragma layout smetana
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam nodeBackgroundColor #EEF4FB
+skinparam nodeBorderColor #2F5597
+title Vista física — Despliegue actual (local) y propuesto (pendiente de validación)
+
+node "PC de desarrollo (ACTUAL)\nWindows 11" as DEV {
+  artifact "Django runserver :8000" as RS
+  database "PostgreSQL 17 :5432" as PGL
+}
+RS --> PGL : TCP local
+
+node "Celular del trabajador\n(navegador / PWA, voluntario)" as CEL
+node "PC de ventas / coordinación\n(navegador)" as PC
+node "Pantalla del taller\n(TV + navegador, solo lectura, S5)" as TV
+
+cloud "Red Wi-Fi WPA2/WPA3\n(red de invitados separada)" as LAN
+
+node "Servidor PROPUESTO\nVM Linux (nube o servidor propio, por confirmar)" as SRV {
+  artifact "Nginx\nTLS 443 · cabeceras de seguridad" as NGX
+  artifact "Gunicorn + Django 5.2" as APP
+  database "PostgreSQL 17" as PG
+  folder "Volumen media/\n(diseños)" as MED
+}
+node "Almacenamiento externo de respaldos\n(copia fuera del sitio, cifrada)" as BK
+
+CEL --> LAN
+PC --> LAN
+TV --> LAN
+LAN --> NGX : HTTPS
+NGX --> APP : HTTP interno (socket)
+APP --> PG : TCP 5432 (solo localhost)
+APP --> MED
+PG --> BK : pg_dump diario cifrado (3-2-1)
+@enduml

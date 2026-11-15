@@ -1,0 +1,73 @@
+@startgantt gantt
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+title Cronograma tentativo — Scrum con sprints de 1 semana (M = Marcos, L = Luis)
+language es
+Project starts 2026-11-12
+printscale daily
+saturday are closed
+sunday are closed
+
+-- Sprint 0 · Diseño --
+[T01 Lluvia de ideas y priorización (L)] as [T01] lasts 1 day
+[T02 Backlog y cronograma (L)] as [T02] lasts 1 day
+[T02] starts at [T01]'s end
+[T03 Arquitectura 4+1 (M)] as [T03] lasts 2 days
+[T03] starts at [T01]'s end
+[T04 Modelo de datos (M)] as [T04] lasts 1 day
+[T04] starts at [T03]'s end
+[T05 Interfaces y guía de estilo (L)] as [T05] lasts 2 days
+[T05] starts at [T02]'s end
+[T06 Seguridad y permisos (M)] as [T06] lasts 1 day
+[T06] starts at [T04]'s end
+[T07 Plan de pruebas (L)] as [T07] lasts 1 day
+[T07] starts at [T05]'s end
+[T08 Validación con Kotoduo (M+L)] as [T08] lasts 1 day
+[T08] starts at [T07]'s end
+[H1 Diseño revisado] happens at [T08]'s end
+
+-- Sprint 1 · Núcleo --
+[T09 Entorno y configuración segura (M)] as [T09] lasts 1 day
+[T09] starts at [T08]'s end
+[T10 Usuarios, roles y permisos (M)] as [T10] lasts 1 day
+[T10] starts at [T09]'s end
+[T11 Modelos y migraciones (M)] as [T11] lasts 1 day
+[T11] starts at [T10]'s end
+[T12 Servicios crear/liberar/avanzar (M)] as [T12] lasts 2 days
+[T12] starts at [T11]'s end
+[T13 Pantallas UI-01 a UI-05 (L)] as [T13] lasts 3 days
+[T13] starts at [T10]'s end
+[T14 Datos de demostración (M)] as [T14] lasts 1 day
+[T14] starts at [T12]'s end
+[T15 Pruebas automatizadas S1 (L)] as [T15] lasts 1 day
+[T15] starts at [T13]'s end
+[H2 Núcleo funcionando] happens at [T15]'s end
+
+-- Sprint 2 · Control --
+[T16 Edición y validación de ficha (M)] as [T16] lasts 1 day
+[T16] starts at [T15]'s end
+[T17 Prioridad y asignación (M)] as [T17] lasts 1 day
+[T17] starts at [T16]'s end
+[T18 Detener / reanudar y avisos (M)] as [T18] lasts 2 days
+[T18] starts at [T17]'s end
+[T19 Diseños y aceptación (L)] as [T19] lasts 3 days
+[T19] starts at [T15]'s end
+[T20 Bloqueo de login y errores (M)] as [T20] lasts 1 day
+[T20] starts at [T18]'s end
+[T21 Pruebas S2 (L)] as [T21] lasts 2 days
+[T21] starts at [T19]'s end
+[H3 Control y diseños] happens at [T21]'s end
+
+-- Sprint 3 · Calidad --
+[T22 Rendimiento con Locust (M)] as [T22] lasts 1 day
+[T22] starts at [T21]'s end
+[T23 OWASP ZAP y pip-audit (M)] as [T23] lasts 2 days
+[T23] starts at [T22]'s end
+[T24 Validación con usuarios (L)] as [T24] lasts 2 days
+[T24] starts at [T21]'s end
+[T25 PWA y responsive (L)] as [T25] lasts 1 day
+[T25] starts at [T24]'s end
+[T26 Informe final y presentación (M+L)] as [T26] lasts 2 days
+[T26] starts at [T25]'s end
+[H4 Pruebas ejecutadas y entrega] happens at [T26]'s end
+@endgantt

@@ -1,0 +1,109 @@
+@startuml modelo_logico
+!pragma layout smetana
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam classBackgroundColor #EEF4FB
+skinparam classBorderColor #2F5597
+hide circle
+hide methods
+left to right direction
+title Modelo lógico relacional (PostgreSQL 17)
+
+entity "cuentas_usuario" as U {
+  * id : bigint <<PK>>
+  --
+  * username : varchar(150) <<UQ>>
+  * password : varchar(128) «hash Argon2id»
+  first_name : varchar(150)
+  last_name : varchar(150)
+  * rol : varchar(20) «CHECK en dominio»
+  area_id : bigint <<FK>> NULL
+  * is_active : boolean
+  last_login : timestamptz
+}
+entity "produccion_area" as A {
+  * id : bigint <<PK>>
+  --
+  * nombre : varchar(60) <<UQ>>
+  * orden : smallint
+  * activa : boolean
+}
+entity "produccion_tipotrabajo" as T {
+  * id : bigint <<PK>>
+  --
+  * nombre : varchar(80) <<UQ>>
+  descripcion : text
+  * activo : boolean
+}
+entity "produccion_etapaplantilla" as E {
+  * id : bigint <<PK>>
+  --
+  * tipo_id : bigint <<FK>>
+  * secuencia : smallint
+  * nombre : varchar(80)
+  * area_id : bigint <<FK>>
+  UQ (tipo_id, secuencia)
+}
+entity "produccion_orden" as O {
+  * id : bigint <<PK>>
+  --
+  * codigo : varchar(12) <<UQ>>
+  * tipo_id : bigint <<FK>>
+  * producto : varchar(120)
+  * cantidad : integer «> 0»
+  * tecnica : varchar(80)
+  materiales : text
+  * fecha_entrega : date
+  * ficha : jsonb
+  * estado : varchar(25)
+  etapa_actual_id : bigint <<FK>> NULL
+  asignado_a_id : bigint <<FK>> NULL
+  * prioritaria : boolean
+  * motivo_detencion : text «vacío = no detenida»
+  * creada_por_id : bigint <<FK>>
+  * creada_en : timestamptz
+  * actualizada_en : timestamptz
+  IDX (estado, etapa_actual_id)
+  CHECK cantidad > 0
+  CHECK estado IN (dominio)
+  CHECK etapa_actual_id NOT NULL
+      solo si estado = en_produccion
+}
+entity "produccion_evento" as V {
+  * id : bigint <<PK>>
+  --
+  * orden_id : bigint <<FK>>
+  * usuario_id : bigint <<FK>>
+  * accion : varchar(20)
+  etapa_origen_id : bigint <<FK>> NULL
+  etapa_destino_id : bigint <<FK>> NULL
+  * detalle : jsonb
+  * fecha : timestamptz
+}
+entity "produccion_versiondiseno" as F {
+  * id : bigint <<PK>>
+  --
+  * orden_id : bigint <<FK>>
+  * numero : smallint
+  * archivo : varchar(100) «ruta»
+  * nombre_original : varchar(255)
+  * sha256 : varchar(64)
+  * estado : varchar(12)
+  * comentario : text
+  * subida_por_id : bigint <<FK>>
+  * subida_en : timestamptz
+  UQ (orden_id, numero)
+  UQ (orden_id) WHERE estado ≠ rechazada
+}
+
+A |o--o{ U
+T ||--|{ E
+A ||--o{ E
+T ||--o{ O
+E |o--o{ O
+U ||--o{ O
+O ||--o{ V
+U ||--o{ V
+O ||--o{ F
+U ||--o{ F
+@enduml

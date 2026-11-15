@@ -1,0 +1,63 @@
+@startuml casos_uso
+!pragma layout smetana
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam usecaseBackgroundColor #EEF4FB
+skinparam usecaseBorderColor #2F5597
+left to right direction
+title Vista de escenarios (+1) — Caso de uso cero del sistema
+
+actor "Administración" as ADM
+actor "Coordinación\n(encargada de producción)" as COO
+actor "Ventas" as VEN
+actor "Diseño" as DIS
+actor "Operario" as OPE
+actor "Pantalla de taller" as PAN
+
+rectangle "Sistema de seguimiento de producción Kotoduo" {
+  usecase "Iniciar sesión" as UC0
+  usecase "Registrar orden con ficha\n(HU01 · RF01, RF02)" as UC1
+  usecase "Liberar orden a producción\n(HU02 · RF04)" as UC2
+  usecase "Priorizar y asignar\n(HU02 · RF04)" as UC3
+  usecase "Ver tablero de producción\n(RF05)" as UC4
+  usecase "Ver mi área: tarea actual y siguiente\n(HU03 · RF05, RF07)" as UC5
+  usecase "Registrar avance de etapa\n(HU03 · RF06)" as UC6
+  usecase "Detener / reanudar trabajo\n(HU04 · RF08, RF12)" as UC7
+  usecase "Gestionar diseño y su aceptación\n(HU05 · RF09, RF10)" as UC8
+  usecase "Gestionar usuarios y roles\n(HU06 · RF13)" as UC9
+  usecase "Configurar áreas, tipos y etapas\n(RF03)" as UC10
+  usecase "Consultar historial de la orden\n(HU06 · RF14)" as UC11
+  usecase "Registrar evento de auditoría\n(RF14)" as UCE
+}
+
+VEN --> UC1
+VEN --> UC4
+VEN --> UC8
+COO --> UC1
+COO --> UC2
+COO --> UC3
+COO --> UC4
+COO --> UC7
+COO --> UC8
+DIS --> UC5
+DIS --> UC6
+DIS --> UC8
+OPE --> UC5
+OPE --> UC6
+OPE --> UC7
+VEN --> UC7
+DIS --> UC7
+PAN --> UC4
+ADM --> UC9
+ADM --> UC10
+ADM --> UC11
+
+UC1 ..> UCE : <<include>>
+UC2 ..> UCE : <<include>>
+UC6 ..> UCE : <<include>>
+UC7 ..> UCE : <<include>>
+UC3 ..> UCE : <<include>>
+UC8 ..> UCE : <<include>>
+UC1 ..> UC0 : <<include>>
+note bottom of UCE : Administración y Coordinación también registran avance;\nAdministración hereda todos los permisos\n(matriz de permisos, sección 4.5).
+@enduml

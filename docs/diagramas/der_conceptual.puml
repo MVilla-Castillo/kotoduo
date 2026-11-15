@@ -1,0 +1,62 @@
+@startuml der_conceptual
+!pragma layout smetana
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam classBackgroundColor #EEF4FB
+skinparam classBorderColor #2F5597
+hide circle
+hide methods
+title DER conceptual (notación pata de gallo)
+
+entity "USUARIO" as U {
+  * id
+  --
+  nombre, rol
+}
+entity "AREA" as A {
+  * id
+  --
+  nombre
+}
+entity "TIPO_TRABAJO" as T {
+  * id
+  --
+  nombre
+}
+entity "ETAPA_PLANTILLA" as E {
+  * id
+  --
+  secuencia, nombre
+}
+entity "ORDEN" as O {
+  * id
+  --
+  codigo, producto, cantidad,
+  técnica, materiales,
+  fecha_entrega, ficha, estado,
+  prioritaria, motivo_detención
+}
+entity "EVENTO" as V {
+  * id
+  --
+  acción, detalle, fecha
+}
+entity "VERSION_DISENO" as F {
+  * id
+  --
+  número, archivo, SHA-256,
+  estado, comentario
+}
+
+A |o--o{ U : "agrupa"
+T ||--|{ E : "define la ruta de"
+A ||--o{ E : "ejecuta"
+T ||--o{ O : "clasifica"
+E |o--o{ O : "es la etapa actual de"
+U ||--o{ O : "crea"
+U |o--o{ O : "tiene asignada"
+O ||--o{ V : "registra"
+U ||--o{ V : "es autor de"
+O ||--o{ F : "tiene versiones"
+U ||--o{ F : "sube"
+@enduml

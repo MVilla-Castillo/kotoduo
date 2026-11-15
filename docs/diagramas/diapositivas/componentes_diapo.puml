@@ -1,0 +1,33 @@
+@startuml componentes_diapo
+' Versión simplificada para diapositivas de componentes.puml.
+!pragma layout smetana
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 22
+skinparam componentBackgroundColor #EEF4FB
+skinparam componentBorderColor #2F5597
+skinparam ArrowColor #2F5597
+left to right direction
+
+package "Navegador: celular, PC, pantalla" {
+  [Páginas HTML + CSS] as UI
+  [HTMX: refresco cada 5 s] as HX
+}
+package "Django: monolito modular (app/)" {
+  [config\nseguridad] as CFG
+  [cuentas\nusuarios y permisos] as CUE
+  [produccion\nvistas · servicios · modelos] as PRO
+  [Administración\nde Django] as ADM
+}
+database "PostgreSQL 17\ntablas + JSONB" as DB
+folder "media/disenos\nrepositorio local" as MED
+
+UI --> CFG : HTTPS
+HX --> PRO : parcial del tablero
+CFG --> CUE
+CFG --> PRO
+PRO --> CUE : puede()
+ADM --> DB
+PRO --> DB : ORM
+PRO --> MED : archivos
+@enduml

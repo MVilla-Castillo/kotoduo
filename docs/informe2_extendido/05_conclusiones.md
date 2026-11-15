@@ -1,0 +1,7 @@
+# 5. Conclusiones
+
+El diseño responde a la causa raíz del diagnóstico —falta de un flujo formalizado y de una fuente única de información— con un núcleo deliberadamente pequeño: órdenes que avanzan por etapas configurables, una vista por área que muestra qué hacer ahora y qué sigue, y un historial que respalda a quien actúa. Las decisiones técnicas (Django, PostgreSQL con JSONB, interfaz web adaptable con refresco cada 5 s, roles fijos con matriz única) privilegian lo que un equipo de dos personas puede construir, probar y mantener, y responden a la expectativa de una "app para celular" sin desarrollar apps nativas.
+
+La seguridad se trató como diseño y no como añadido: autorización en el servidor para cada acción, contraseñas con Argon2id, auditoría de solo inserción y minimización de datos personales, con controles verificables trazados a pruebas. El prototipo funcional del Sprint 1 permite recorrer el flujo completo y ya tiene resultados reales de pruebas unitarias, de integración, de sistema, de rendimiento (línea base) y de dependencias.
+
+**Riesgos y pendientes antes de continuar:** validar con Kotoduo las plantillas de etapas por tipo de trabajo (S4), la matriz de permisos con los cambios C3–C5, los supuestos S1–S3 que condicionan el Sprint 2, la infraestructura y la conectividad del taller (P2), qué datos del Excel actual se migran (P3) y el nivel de detalle de materiales e insumos (P4). La validación con operarios reales (CP-22) es el indicador principal del criterio de éxito de la empresa: la independencia de los trabajadores.

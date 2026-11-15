@@ -1,0 +1,19 @@
+CP-24 · OWASP ZAP 2.17.0 · 2026-11-15
+Objetivo: http://127.0.0.1:8002 con DEBUG=False, sesión de Coordinación, base de desarrollo.
+Plan: arañazo solo por GET (sin enviar formularios) y escaneo pasivo; 17 URL revisadas.
+
+Antes de corregir (cp24_zap_antes.html):
+  Media  · Content Security Policy (CSP) Header Not Set
+  Baja   · Cookie No HttpOnly Flag (csrftoken)
+  Baja   · Server Leaks Version Information (servidor de desarrollo)
+  Baja   · X-Content-Type-Options Header Missing (estáticos de runserver)
+  Info   · Suspicious Comments (htmx.min.js), Session Management Response Identified
+
+Correcciones: CSP estricta con config/seguridad.py y CSRF_COOKIE_HTTPONLY = True.
+
+Después (cp24_zap.html):
+  Altas 0 · Medias 0
+  Baja   · Server Leaks Version Information: cabecera del servidor de desarrollo; en producción Nginx con server_tokens off.
+  Baja   · X-Content-Type-Options en estáticos: los sirve runserver; en producción los sirve Nginx con nosniff.
+  Info   · Comentarios de la librería htmx y respuesta de sesión: informativas, sin acción.
+Resultado: aprobado (sin alertas altas ni medias).

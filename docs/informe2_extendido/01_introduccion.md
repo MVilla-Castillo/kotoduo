@@ -1,0 +1,7 @@
+# 1. Introducción
+
+Kotoduo fabrica ropa deportiva, corporativa y escolar, publicidad, souvenirs y papelería mediante bordado industrial, sublimación, impresión en gran formato, grabado e instalación de letreros. El Informe 1 (Equipo del proyecto, 2026) diagnosticó que la producción se detiene o se retrasa porque la información sobre en qué etapa está cada trabajo y qué actividad sigue depende de la presencia y la memoria de pocas personas, de un Excel y de herramientas sin integración. La causa raíz identificada fue la **ausencia de un flujo de trabajo formalizado y de una fuente única de información**.
+
+Este Informe 2 corresponde a la Unidad 2 (Diseño de la solución de software) y sigue la guía y la rúbrica de la asignatura (INACAP, 2026). Convierte las necesidades (N1–N8), historias de usuario (HU01–HU06), requerimientos funcionales (RF01–RF15) y no funcionales (RNF01–RNF10) del Informe 1 en un diseño técnico verificable: cronograma y metodología (2.1.1), arquitectura 4+1 e infraestructura (2.1.2), interfaces (2.1.3), modelo de datos (2.1.4), estándares de programación segura (2.1.5) y plan de pruebas (2.1.6). Se conservan todos los códigos del Informe 1 para mantener la trazabilidad.
+
+Como evidencia del diseño se construyó un **prototipo funcional** (Sprint 1) que implementa el núcleo de la solución. A lo largo del informe se distingue explícitamente entre lo **implementado y ejecutado**, lo **planificado** para sprints siguientes y lo **pendiente de validación** con la contraparte.

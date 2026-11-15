@@ -1,0 +1,48 @@
+@startuml componentes
+!pragma layout smetana
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam componentBackgroundColor #EEF4FB
+skinparam componentBorderColor #2F5597
+title Vista de desarrollo — Diagrama de componentes
+
+node "Navegador (celular, PC, pantalla de taller)" {
+  [Páginas HTML + CSS adaptable] as UI
+  [HTMX 2.0.4\n(refresco cada 5 s)] as HTMX
+}
+
+node "Aplicación Django 5.2 (monolito modular)" {
+  [config\nsettings · urls · seguridad] as CFG
+  [cuentas\nUsuario · roles · permisos · login] as CUE
+  [produccion\nmodelos · servicios · vistas · formularios] as PRO
+  [templates + static\nguía de estilo] as TPL
+  [Admin de Django\nusuarios · áreas · tipos · etapas] as ADM
+  [ORM de Django\n(consultas parametrizadas)] as ORM
+}
+
+database "PostgreSQL 17\ntablas + JSONB" as DB
+folder "media/disenos\nrepositorio documental local" as MEDIA
+file "logs/seguridad.log" as LOG
+
+package "Calidad (no se despliega)" {
+  [pytest + pytest-django] as TEST
+  component "Locust · OWASP ZAP (S3)" as QA
+}
+
+UI --> CFG : HTTPS (HTTP en local)
+HTMX --> PRO : GET parcial tablero
+CFG --> CUE
+CFG --> PRO
+CFG --> ADM
+PRO --> CUE : puede(usuario, acción, orden)
+PRO --> TPL
+ADM --> CUE
+CUE --> ORM
+PRO --> ORM
+ORM --> DB
+PRO --> MEDIA
+CUE --> LOG : login ok / fallido
+TEST ..> PRO
+TEST ..> CUE
+QA ..> UI
+@enduml

@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% load permisos_tags %}
+{% block titulo %}{{ orden.codigo }}{% endblock %}
+{% block contenido %}
+<div class="encabezado">
+  <h1>{{ orden.codigo }} <span class="chip chip-{{ orden.estado }}">{{ orden.get_estado_display }}</span>
+    {% if orden.prioritaria %}<span class="chip chip-prioritaria">Prioritaria</span>{% endif %}
+    {% if orden.detenida %}<span class="chip chip-detenida">Detenida</span>{% endif %}</h1>
+  <p class="ayuda">{{ orden.tipo }} · registrada por {{ orden.creada_por }} el {{ orden.creada_en|date:"d-m-Y H:i" }}</p>
+</div>
+
+{% if orden.detenida %}
+<section class="aviso">
+  <p><strong>Trabajo detenido:</strong> {{ orden.motivo_detencion }}</p>
+  {% puede user "reanudar" orden as puede_reanudar %}
+  {% if puede_reanudar %}
+    <form method="post" action="{% url 'orden_reanudar' orden.codigo %}">{% csrf_token %}
+      <button class="btn btn-primario" type="submit">Reanudar</button>
+    </form>
+  {% else %}
+    <p class="ayuda">Solo Coordinación o Administración pueden reanudarlo.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+<div class="dos-columnas">
+  <section class="tarjeta">
+    <h2>Ficha de producción</h2>
+    {% include "produccion/_ficha.html" with o=orden %}
+  </section>
+
+  <section class="tarjeta">
+    <h2>Ruta de etapas</h2>
+    <ol class="ruta">
+      {% for e in ruta %}
+        <li class="paso paso-{{ e.marca }}">
+          <span>{{ e.nombre }}</span> <small>{{ e.area }}</small>
+          {% if e.marca == "actual" %}<span class="chip chip-en_produccion">Actual{% if orden.asignado_a %} · {{ orden.asignado_a }}{% endif %}</span>{% endif %}
+          {% if e.marca == "hecha" %}<span class="chip chip-terminada">Hecha</span>{% endif %}
+        </li>
+      {% endfor %}
+    </ol>
+
+    {% puede user "liberar" orden as puede_liberar %}
+    {% if puede_liberar and orden.estado == "pendiente_liberacion" %}
+      {% if diseno.estado == "aceptada" %}
+        <form method="post" action="{% url 'orden_liberar' orden.codigo %}">{% csrf_token %}
+          <button class="btn btn-primario btn-bloque" type="submit">Liberar a producción</button>
+        </form>
+      {% else %}
+        <p class="ayuda">Para liberar falta el diseño aceptado por el cliente.</p>
+      {% endif %}
+    {% endif %}
+
+    {% if orden.estado == "en_produccion" and not orden.detenida %}
+      {% puede user "avanzar" orden as puede_avanzar %}
+      {% if puede_avanzar %}
+        {% if not orden.asignado_a %}
+          <form method="post" action="{% url 'orden_tomar' orden.codigo %}">{% csrf_token %}
+            <button class="btn btn-secundario btn-bloque" type="submit">Tomar este trabajo</button>
+          </form>
+        {% endif %}
+        <details class="confirmar">
+          <summary class="btn {% if terminar_es_mio %}btn-primario{% else %}btn-secundario{% endif %} btn-bloque">Terminar etapa{% if not terminar_es_mio and orden.asignado_a %} en nombre de {{ orden.asignado_a }}{% endif %}</summary>
+          <form method="post" action="{% url 'orden_avanzar' orden.codigo %}">{% csrf_token %}
+            <input type="hidden" name="etapa_esperada" value="{{ orden.etapa_actual_id }}">
+            <button class="btn btn-exito btn-bloque" type="submit">Confirmar: terminar {{ orden.etapa_actual.nombre }}{% if not terminar_es_mio and orden.asignado_a %} de {{ orden.asignado_a }}{% endif %}</button>
+          </form>
+        </details>
+      {% endif %}
+      {% puede user "detener" orden as puede_detener %}
+      {% if puede_detener %}{% include "produccion/_detener.html" with o=orden %}{% endif %}
+    {% endif %}
+
+    {% if personas is not None %}
+      <form method="post" action="{% url 'orden_priorizar' orden.codigo %}">{% csrf_token %}
+        <label for="persona">{% if orden.prioritaria %}Prioritaria: reasignar a{% else %}Marcar prioritaria y asignar a{% endif %}</label>
+        <select id="persona" name="persona" required>
+          {% for p in personas %}<option value="{{ p.pk }}"{% if p.pk == orden.asignado_a_id %} selected{% endif %}>{{ p }}</option>
+          {% empty %}<option value="">Sin personas en {{ orden.etapa_actual.area }}</option>{% endfor %}
+        </select>
+        <button class="btn btn-secundario btn-bloque" type="submit">{% if orden.prioritaria %}Reasignar{% else %}Priorizar y asignar{% endif %}</button>
+      </form>
+    {% endif %}
+  </section>
+</div>
+
+<section class="tarjeta" id="diseno">
+  <h2>Diseño</h2>
+  {% if versiones %}
+    <ul class="versiones">
+      {% for v in versiones %}
+        <li><a href="{% url 'diseno_archivo' v.pk %}" target="_blank" rel="noopener">Versión {{ v.numero }}</a>
+          <span class="chip chip-diseno-{{ v.estado }}">{{ v.get_estado_display }}</span>
+          <small>{{ v.subida_por }} · {{ v.subida_en|date:"d-m-Y H:i" }}</small>
+          {% if v.comentario %}<br><span class="ayuda">Comentario: {{ v.comentario }}</span>{% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="vacio">Aún no hay versiones de diseño.</p>
+  {% endif %}
+
+  {% if diseno.es_imagen %}{% if diseno.estado == "por_validar" or diseno.estado == "validada" %}
+    <img class="diseno-vista" src="{% url 'diseno_archivo' diseno.pk %}" alt="Diseño versión {{ diseno.numero }}">
+  {% endif %}{% endif %}
+
+  {% if orden.estado == "pendiente_liberacion" %}
+    {% puede user "subir_diseno" orden as puede_subir %}
+    {% if puede_subir and puede_subir_nueva %}
+      <form method="post" enctype="multipart/form-data" action="{% url 'diseno_subir' orden.codigo %}">{% csrf_token %}
+        <label for="archivo">Subir {% if versiones %}nueva {% endif %}versión (PNG, JPG o PDF, hasta 10 MB)</label>
+        <input id="archivo" type="file" name="archivo" accept=".png,.jpg,.jpeg,.pdf" required>
+        <button class="btn btn-primario btn-bloque" type="submit">Subir versión</button>
+      </form>
+    {% endif %}
+
+    {% if diseno.estado == "por_validar" %}
+      {% puede user "validar_diseno" orden as puede_validar %}
+      {% if puede_validar %}{% url 'diseno_validar' orden.codigo as url_validar %}
+        {% include "produccion/_decision_diseno.html" with url=url_validar titulo="Revisión de Coordinación" aprobar="Validar y enviar al cliente" rechazar="Rechazar" %}
+      {% else %}<p class="ayuda">Esperando la revisión de Coordinación.</p>{% endif %}
+    {% elif diseno.estado == "validada" %}
+      {% puede user "aceptar_diseno" orden as puede_aceptar %}
+      {% if puede_aceptar %}{% url 'diseno_cliente' orden.codigo as url_cliente %}
+        {% include "produccion/_decision_diseno.html" with url=url_cliente titulo="Respuesta del cliente" aprobar="El cliente aceptó" rechazar="El cliente pidió cambios" %}
+      {% else %}<p class="ayuda">Esperando la respuesta del cliente (la registra Ventas).</p>{% endif %}
+    {% endif %}
+  {% endif %}
+</section>
+
+{% if eventos is not None %}
+<section class="tarjeta">
+  <h2>Historial (solo Administración)</h2>
+  <div class="tabla-scroll">
+  <table class="tabla">
+    <thead><tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>De</th><th>A</th><th>Detalle</th></tr></thead>
+    <tbody>
+    {% for ev in eventos %}
+      <tr><td>{{ ev.fecha|date:"d-m-Y H:i:s" }}</td><td>{{ ev.usuario }}</td><td>{{ ev.get_accion_display }}</td>
+          <td>{{ ev.etapa_origen.nombre|default:"—" }}</td><td>{{ ev.etapa_destino.nombre|default:"—" }}</td>
+          <td class="detalle">{% for parte in ev.detalle_legible %}<span>{{ parte }}</span>{% endfor %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

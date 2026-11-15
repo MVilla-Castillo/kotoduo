@@ -1,0 +1,46 @@
+@startuml secuencia_avanzar
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam sequenceMessageAlign left
+title Vista de procesos — Secuencia "Terminar etapa" (éxito, acceso denegado y doble avance)
+
+actor Operario
+participant "Navegador" as NAV
+participant "Vista\nordenes/avanzar" as V
+participant "services.avanzar()" as S
+participant "permisos.exigir()" as P
+database "PostgreSQL" as DB
+
+Operario -> NAV : Toca "Terminar etapa" y confirma
+NAV -> V : POST /ordenes/OT-0001/avanzar/\n(token CSRF, etapa_esperada)
+V -> V : sesión válida (login_required) y CSRF válido
+V -> S : avanzar(orden, usuario, etapa_esperada)
+S -> P : exigir(usuario, AVANZAR)  — rol
+alt rol sin permiso (Ventas, Pantalla)
+  P --> V : PermissionDenied
+  V --> NAV : 403 "No tiene permiso para esta acción"
+else rol autorizado
+  S -> DB : BEGIN; SELECT orden … FOR UPDATE (bloquea la fila)
+  alt etapa_actual ≠ etapa_esperada (otra persona ya avanzó)
+    S -> DB : ROLLBACK
+    S --> V : ValidationError
+    V --> NAV : Aviso "La orden ya fue avanzada por otra persona" (CP-16)
+  else etapa coincide
+    S -> P : exigir(usuario, AVANZAR, orden)  — área
+    alt operario o diseño de otra área
+      S -> DB : ROLLBACK
+      P --> V : PermissionDenied
+      V --> NAV : 403; la orden no cambia (CP-15)
+      note right : SEG-01: se verifica en el servidor\naunque el botón esté oculto
+    else misma área (o Coordinación / Administración)
+      S -> DB : UPDATE orden (etapa siguiente o TERMINADA)
+      S -> DB : INSERT evento AVANZADA (usuario, fecha, origen, destino)
+      S -> DB : COMMIT
+      S --> V : orden actualizada
+      V --> NAV : 302 → Mi área (mensaje de éxito)
+    end
+  end
+end
+NAV -> V : GET parcial del tablero cada 5 s (HTMX)
+note over NAV : Las demás áreas ven el cambio en ≤ 5 s (RNF03)
+@enduml
