@@ -1,0 +1,19 @@
+<section class="tarjeta">
+  <h2>Siguiente disponible <span class="contador">{{ en_cola }} en cola</span></h2>
+  {% if siguiente %}
+    <p class="codigo-grande"><a href="{{ siguiente.get_absolute_url }}">{{ siguiente.codigo }}</a> · {{ siguiente.etapa_actual.nombre }}</p>
+    {% include "produccion/_ficha.html" with o=siguiente %}
+    {% if not actual %}
+      <form method="post" action="{% url 'orden_tomar' siguiente.codigo %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{% url 'mi_area' %}">
+        <button class="btn btn-primario btn-bloque" type="submit">Tomar este trabajo</button>
+      </form>
+    {% else %}
+      <p class="ayuda">Podrás tomarlo cuando termines el trabajo en curso.</p>
+    {% endif %}
+  {% else %}
+    <p class="vacio">No hay trabajos esperando en tu área. Esta lista se actualiza sola.</p>
+  {% endif %}
+  {% if tomadas_por_otros %}<p class="ayuda">{{ tomadas_por_otros }} trabajo(s) en curso por compañeros del área.</p>{% endif %}
+</section>

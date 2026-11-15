@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block titulo %}Sin permiso{% endblock %}
+{% block contenido %}
+<section class="tarjeta">
+  <h1>No tiene permiso para esta acción</h1>
+  <p>Su rol no permite realizarla. Si cree que es un error, consulte con Administración.</p>
+  <a class="btn btn-secundario" href="{% url 'inicio' %}">Volver al inicio</a>
+</section>
+{% endblock %}

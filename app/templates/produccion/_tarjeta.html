@@ -1,0 +1,17 @@
+{% with aviso=o.aviso_entrega %}
+<a class="orden{% if o.esta_atrasada %} atrasada{% elif aviso %} por-vencer{% endif %}{% if o.detenida %} detenida{% endif %}" href="{{ o.get_absolute_url }}">
+  <span class="codigo">{{ o.codigo }}</span>
+  {% if o.prioritaria or o.detenida or aviso %}<span class="chips">{% if o.prioritaria %}<span class="chip chip-prioritaria">Prioritaria</span> {% endif %}{% if o.detenida %}<span class="chip chip-detenida">Detenida</span> {% endif %}{% if aviso %}<span class="chip {% if o.esta_atrasada %}chip-atrasada{% else %}chip-alerta{% endif %}">{{ aviso }}</span>{% endif %}</span>{% endif %}
+  <span class="producto">{{ o.producto }} × {{ o.cantidad }}</span>
+  {% if o.etapa_actual %}
+    <span class="etapa">{{ o.etapa_actual.nombre }}</span>
+    {% if o.detenida %}<span class="motivo">Motivo: {{ o.motivo_detencion|truncatechars:80 }}</span>{% endif %}
+    <span class="quien">{% if o.asignado_a %}En curso: {{ o.asignado_a }}{% else %}Disponible{% endif %}</span>
+    <span class="sigue">Sigue: {% if o.sigue %}{{ o.sigue.nombre }} ({{ o.sigue.area }}){% else %}Terminar{% endif %}</span>
+  {% else %}
+    <span class="etapa">{{ o.tipo }}</span>
+    {% if o.estado == "pendiente_liberacion" %}{% with d=o.diseno_actual %}<span class="quien">Diseño: {% if d %}{{ d.get_estado_display|lower }}{% else %}por subir{% endif %}</span>{% endwith %}{% endif %}
+  {% endif %}
+  <span class="fecha">Entrega: {{ o.fecha_entrega|date:"d-m-Y" }}</span>
+</a>
+{% endwith %}

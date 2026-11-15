@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block titulo %}No encontrado{% endblock %}
+{% block contenido %}
+<section class="tarjeta">
+  <h1>No encontramos esa página</h1>
+  <p>Puede que la orden o el enlace ya no existan.</p>
+  <a class="btn btn-secundario" href="{% url 'inicio' %}">Volver al inicio</a>
+</section>
+{% endblock %}

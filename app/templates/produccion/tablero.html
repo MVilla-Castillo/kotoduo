@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block titulo %}Tablero{% endblock %}
+{% block contenido %}
+<div class="encabezado">
+  <h1>Tablero de producción</h1>
+  <p class="ayuda">Se actualiza solo cada 5 segundos.</p>
+</div>
+{% include "produccion/_avisos.html" %}
+<div id="tablero" class="kanban" hx-get="{% url 'tablero_parcial' %}" hx-trigger="every 5s" hx-swap="innerHTML">
+  {% include "produccion/_columnas.html" %}
+</div>
+{% endblock %}

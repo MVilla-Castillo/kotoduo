@@ -1,0 +1,75 @@
+"""Matriz de permisos: fuente única de autorización (SEG-01).
+
+Refleja la matriz del Informe 1 (§10.1.1) con los cambios C3–C5 del Informe 2.
+Toda acción de escritura se verifica en el servidor con `exigir()`, aunque la
+interfaz oculte el botón. Una acción no listada se deniega por defecto.
+"""
+from functools import wraps
+
+from django.core.exceptions import PermissionDenied
+
+from .models import ROLES_CON_AREA, Rol
+
+VER_TABLERO = "ver_tablero"
+CREAR_ORDEN = "crear_orden"
+EDITAR_ORDEN = "editar_orden"  # Sprint 2
+LIBERAR = "liberar"
+PRIORIZAR = "priorizar"  # priorizar y reasignar
+SUBIR_DISENO = "subir_diseno"
+VALIDAR_DISENO = "validar_diseno"  # supuesto S1
+ACEPTAR_DISENO = "aceptar_diseno"  # cambio C5
+DETENER = "detener"  # supuesto S2
+REANUDAR = "reanudar"  # supuesto S3
+AVANZAR = "avanzar"  # tomar y terminar etapa
+ADMINISTRAR = "administrar"  # usuarios, configuración e historial
+
+A, C, V, D, O, P = Rol.ADMIN, Rol.COORDINACION, Rol.VENTAS, Rol.DISENO, Rol.OPERARIO, Rol.PANTALLA
+
+MATRIZ = {
+    VER_TABLERO: {A, C, V, D, O, P},
+    CREAR_ORDEN: {A, C, V},
+    EDITAR_ORDEN: {A, C, V},  # Ventas: solo propias
+    LIBERAR: {A, C},
+    PRIORIZAR: {A, C},
+    SUBIR_DISENO: {A, C, D},
+    VALIDAR_DISENO: {A, C},
+    ACEPTAR_DISENO: {A, C, V},
+    DETENER: {A, C, V, D, O},
+    REANUDAR: {A, C},
+    AVANZAR: {A, C, D, O},  # Diseño y Operario: solo su área
+    ADMINISTRAR: {A},
+}
+
+
+def puede(usuario, accion, orden=None):
+    """True si el usuario puede ejecutar la acción (sobre la orden, si se indica)."""
+    if not getattr(usuario, "is_authenticated", False) or not usuario.is_active:
+        return False
+    if usuario.rol not in MATRIZ.get(accion, set()):
+        return False
+    if orden is None:
+        return True
+    if accion == EDITAR_ORDEN and usuario.rol == Rol.VENTAS:
+        return orden.creada_por_id == usuario.pk
+    if accion == AVANZAR and usuario.rol in ROLES_CON_AREA:
+        return orden.etapa_actual_id is not None and orden.etapa_actual.area_id == usuario.area_id
+    return True
+
+
+def exigir(usuario, accion, orden=None):
+    if not puede(usuario, accion, orden):
+        raise PermissionDenied("No tiene permiso para esta acción.")
+
+
+def requiere_permiso(accion):
+    """Decorador de vistas: 403 si el rol no tiene la acción en la matriz."""
+
+    def decorador(vista):
+        @wraps(vista)
+        def envoltura(request, *args, **kwargs):
+            exigir(request.user, accion)
+            return vista(request, *args, **kwargs)
+
+        return envoltura
+
+    return decorador
