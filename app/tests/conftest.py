@@ -24,13 +24,15 @@ def media_temporal(settings, tmp_path):
 
 @pytest.fixture
 def areas(db):
-    return {n: Area.objects.create(nombre=n, orden=i) for i, n in enumerate(["Diseño", "Bordado", "Terminación"], 1)}
+    """Las dos áreas de Kotoduo (R-05)."""
+    return {n: Area.objects.create(nombre=n, orden=i) for i, n in enumerate(["Producción", "Sublimación"], 1)}
 
 
 @pytest.fixture
 def tipo(areas):
-    t = TipoTrabajo.objects.create(nombre="Prenda bordada")
-    for sec, (nombre, area) in enumerate([("Ponchado", "Diseño"), ("Bordado", "Bordado"), ("Embalaje", "Terminación")], 1):
+    t = TipoTrabajo.objects.create(nombre="Prenda sublimada")
+    for sec, (nombre, area) in enumerate([("Sublimado", "Sublimación"), ("Costura", "Producción"),
+                                          ("Embalaje", "Producción")], 1):
         EtapaPlantilla.objects.create(tipo=t, secuencia=sec, nombre=nombre, area=areas[area])
     return t
 
@@ -38,10 +40,9 @@ def tipo(areas):
 @pytest.fixture
 def usuarios(areas):
     datos = {
-        "admin": (Rol.ADMIN, None), "coord": (Rol.COORDINACION, None), "ventas": (Rol.VENTAS, None),
-        "diseno": (Rol.DISENO, "Diseño"), "op_bordado": (Rol.OPERARIO, "Bordado"),
-        "op_bordado2": (Rol.OPERARIO, "Bordado"), "op_terminacion": (Rol.OPERARIO, "Terminación"),
-        "pantalla": (Rol.PANTALLA, None),
+        "admin": (Rol.ADMIN, None), "lider": (Rol.LIDER, None), "ventas": (Rol.VENTAS, None),
+        "diseno": (Rol.DISENO, None), "op_prod": (Rol.OPERARIO, "Producción"),
+        "op_prod2": (Rol.OPERARIO, "Producción"), "op_subli": (Rol.OPERARIO, "Sublimación"),
     }
     return {
         nombre: Usuario.objects.create_user(nombre, password=CLAVE, rol=rol, area=areas.get(area))
@@ -65,11 +66,11 @@ def orden(usuarios, datos_orden):
 
 @pytest.fixture
 def aceptar_diseno(usuarios):
-    """Recorre el flujo de HU05: Diseño sube, Coordinación valida y Ventas registra la aceptación."""
+    """Recorre HU05 según R-05: Diseño sube y Ventas registra que el cliente aceptó.
+    La orden pasa sola a producción, en su primera etapa y sin asignar."""
 
     def _aceptar(o):
         services.subir_diseno(o, usuarios["diseno"], archivo_png())
-        services.validar_diseno(o, usuarios["coord"], True)
         services.respuesta_cliente(o, usuarios["ventas"], True)
         o.refresh_from_db()
         return o
@@ -83,11 +84,13 @@ def orden_con_diseno(orden, aceptar_diseno):
 
 
 @pytest.fixture
-def orden_en_bordado(orden_con_diseno, usuarios):
-    """Orden liberada y avanzada por Diseño: queda en la etapa Bordado."""
+def orden_en_proceso(orden_con_diseno, usuarios):
+    """La líder asigna Sublimado, el operario lo termina y la líder asigna Costura a op_prod."""
     orden = orden_con_diseno
-    services.liberar(orden, usuarios["coord"])
+    services.asignar(orden, usuarios["lider"], usuarios["op_subli"].pk)
     orden.refresh_from_db()
-    services.avanzar(orden, usuarios["diseno"], orden.etapa_actual_id)
+    services.avanzar(orden, usuarios["op_subli"], orden.etapa_actual_id)
+    orden.refresh_from_db()
+    services.asignar(orden, usuarios["lider"], usuarios["op_prod"].pk)
     orden.refresh_from_db()
     return orden

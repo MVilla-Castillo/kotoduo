@@ -6,22 +6,20 @@ from cuentas.models import Rol
 
 SI = True
 NO = False
-# Acción: (admin, coordinación, ventas, diseño, operario, pantalla)
+# Acción: (admin, líder de producción, ventas, diseño, operario)
 ESPERADO = {
-    p.VER_TABLERO: (SI, SI, SI, SI, SI, SI),
-    p.CREAR_ORDEN: (SI, SI, SI, NO, NO, NO),
-    p.EDITAR_ORDEN: (SI, SI, SI, NO, NO, NO),
-    p.LIBERAR: (SI, SI, NO, NO, NO, NO),
-    p.PRIORIZAR: (SI, SI, NO, NO, NO, NO),
-    p.SUBIR_DISENO: (SI, SI, NO, SI, NO, NO),
-    p.VALIDAR_DISENO: (SI, SI, NO, NO, NO, NO),
-    p.ACEPTAR_DISENO: (SI, SI, SI, NO, NO, NO),
-    p.DETENER: (SI, SI, SI, SI, SI, NO),
-    p.REANUDAR: (SI, SI, NO, NO, NO, NO),
-    p.AVANZAR: (SI, SI, NO, SI, SI, NO),
-    p.ADMINISTRAR: (SI, NO, NO, NO, NO, NO),
+    p.VER_TABLERO: (SI, SI, SI, SI, SI),
+    p.CREAR_ORDEN: (SI, SI, SI, NO, NO),
+    p.EDITAR_ORDEN: (SI, SI, SI, NO, NO),
+    p.ASIGNAR: (SI, SI, NO, NO, NO),
+    p.SUBIR_DISENO: (SI, NO, NO, SI, NO),
+    p.ACEPTAR_DISENO: (SI, NO, SI, NO, NO),
+    p.DETENER: (SI, SI, SI, SI, SI),
+    p.REANUDAR: (NO, SI, NO, NO, NO),  # solo la líder
+    p.AVANZAR: (SI, SI, NO, NO, SI),
+    p.ADMINISTRAR: (SI, NO, NO, NO, NO),
 }
-ROLES = [Rol.ADMIN, Rol.COORDINACION, Rol.VENTAS, Rol.DISENO, Rol.OPERARIO, Rol.PANTALLA]
+ROLES = [Rol.ADMIN, Rol.LIDER, Rol.VENTAS, Rol.DISENO, Rol.OPERARIO]
 
 
 class _U:
@@ -35,7 +33,7 @@ class _U:
 
 
 @pytest.mark.parametrize("accion", list(ESPERADO))
-@pytest.mark.parametrize("i", range(6))
+@pytest.mark.parametrize("i", range(5))
 def test_matriz_rol_por_accion(accion, i):
     assert p.puede(_U(ROLES[i]), accion) is ESPERADO[accion][i]
 
@@ -50,11 +48,11 @@ def test_usuario_inactivo_no_puede_nada():
     assert not any(p.puede(u, a) for a in ESPERADO)
 
 
-def test_operario_solo_avanza_en_su_area(orden_en_bordado, usuarios):  # C4
-    assert p.puede(usuarios["op_bordado"], p.AVANZAR, orden_en_bordado)
-    assert not p.puede(usuarios["op_terminacion"], p.AVANZAR, orden_en_bordado)
-    assert not p.puede(usuarios["diseno"], p.AVANZAR, orden_en_bordado)
-    assert p.puede(usuarios["coord"], p.AVANZAR, orden_en_bordado)
+def test_operario_solo_avanza_en_su_area(orden_en_proceso, usuarios):  # C4
+    assert p.puede(usuarios["op_prod"], p.AVANZAR, orden_en_proceso)  # Costura es de Producción
+    assert not p.puede(usuarios["op_subli"], p.AVANZAR, orden_en_proceso)
+    assert not p.puede(usuarios["diseno"], p.AVANZAR, orden_en_proceso)
+    assert p.puede(usuarios["lider"], p.AVANZAR, orden_en_proceso)
 
 
 def test_ventas_edita_solo_ordenes_propias(orden, usuarios):

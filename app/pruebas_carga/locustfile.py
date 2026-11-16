@@ -1,7 +1,7 @@
 """CP-23 · Prueba de rendimiento (RNF03, RNF10) con Locust.
 
-Perfil: 80 % de usuarios con el tablero abierto (refresco HTMX cada 5 s) y 20 % de
-operarios que abren Mi área, toman y terminan etapas. Requiere el servidor en marcha
+Perfil: usuarios con el tablero abierto (refresco HTMX cada 5 s), la líder que asigna
+cada etapa sin responsable y operarios que terminan lo asignado (flujo R-05). Requiere el servidor en marcha
 con datos de carga (200 órdenes ficticias) y DEMO_PASSWORD en el entorno.
 
 Uso:
@@ -16,7 +16,8 @@ from locust import HttpUser, between, task
 CLAVE = os.environ["DEMO_PASSWORD"]
 CSRF = re.compile(r'name="csrfmiddlewaretoken" value="([^"]+)"')
 AVANZAR = re.compile(r'action="(/ordenes/[^"]+/avanzar/)".*?name="etapa_esperada" value="(\d+)"', re.S)
-TOMAR = re.compile(r'action="(/ordenes/[^"]+/tomar/)"')
+POR_ASIGNAR = re.compile(r'<a href="(/ordenes/[^"]+/)">[^<]+</a>[^<]*: Asignar ')
+ASIGNAR = re.compile(r'action="(/ordenes/[^"]+/asignar/)".*?<option value="(\d+)"', re.S)
 
 
 class Base(HttpUser):
@@ -40,24 +41,36 @@ class Base(HttpUser):
 class Tablero(Base):
     weight = 4
     wait_time = between(4, 6)
-    cuentas = ["coordinacion", "pantalla", "admin", "ventas"]
+    cuentas = ["admin", "ventas", "diseno"]
 
     @task
     def refrescar(self):
         self.client.get("/tablero/parcial/", headers={"HX-Request": "true"}, name="/tablero/parcial/")
 
 
+class Lider(Base):
+    """La líder asigna cada etapa sin responsable al primer operario del área (R-05)."""
+    weight = 1
+    wait_time = between(3, 6)
+    cuentas = ["lider"]
+
+    @task
+    def asignar(self):
+        html = self.client.get("/tablero/parcial/", headers={"HX-Request": "true"}, name="/tablero/parcial/").text
+        if m := POR_ASIGNAR.search(html):
+            detalle = self.client.get(m.group(1), name="/ordenes/[codigo]/").text
+            if a := ASIGNAR.search(detalle):
+                self.enviar(a.group(1), {"persona": a.group(2)}, "/ordenes/[codigo]/asignar/")
+
+
 class Operario(Base):
     weight = 1
     wait_time = between(2, 5)
-    cuentas = ["diseno", "op_confeccion", "op_bordado", "op_sublimacion",
-               "op_impresion", "op_grabado", "op_terminacion", "op_instalacion"]
+    cuentas = ["op_produccion", "op_sublimacion"]
 
     @task
     def trabajar(self):
         html = self.client.get("/mi-area/", name="/mi-area/").text
-        if m := AVANZAR.search(html):
+        if m := AVANZAR.search(html):  # solo lo que la líder le asignó
             self.enviar(m.group(1), {"etapa_esperada": m.group(2), "next": "/mi-area/"},
                         "/ordenes/[codigo]/avanzar/")
-        elif m := TOMAR.search(html):
-            self.enviar(m.group(1), {"next": "/mi-area/"}, "/ordenes/[codigo]/tomar/")

@@ -15,17 +15,19 @@ from cuentas.models import Rol, Usuario
 from produccion import services
 from produccion.models import Area, EtapaPlantilla, Orden, TipoTrabajo
 
-AREAS = ["Diseño", "Corte y confección", "Bordado", "Sublimación", "Impresión gran formato",
-         "Grabado", "Terminación y despacho", "Instalación"]
+# Kotoduo tiene dos áreas de producción (R-05). Diseño no es un área: el diseño se
+# acepta antes de que la orden pase a producción.
+AREAS = ["Producción", "Sublimación"]
 
+# Etapas por tipo de trabajo: supuesto por validar con Kotoduo (S4).
 RUTAS = {
-    "Prenda bordada": [("Ponchado del diseño", "Diseño"), ("Corte y confección", "Corte y confección"),
-                       ("Bordado", "Bordado"), ("Control de calidad y embalaje", "Terminación y despacho")],
-    "Prenda sublimada": [("Arte final para sublimar", "Diseño"), ("Impresión y planchado", "Sublimación"),
-                         ("Corte y costura", "Corte y confección"), ("Control de calidad y embalaje", "Terminación y despacho")],
-    "Letrero": [("Arte final de impresión", "Diseño"), ("Impresión", "Impresión gran formato"),
-                ("Montaje", "Terminación y despacho"), ("Instalación en terreno", "Instalación")],
-    "Souvenir grabado": [("Arte final", "Diseño"), ("Grabado", "Grabado"), ("Control y embalaje", "Terminación y despacho")],
+    "Prenda bordada": [("Corte y confección", "Producción"), ("Bordado", "Producción"),
+                       ("Control de calidad y embalaje", "Producción")],
+    "Prenda sublimada": [("Impresión y planchado", "Sublimación"), ("Corte y costura", "Producción"),
+                         ("Control de calidad y embalaje", "Producción")],
+    "Letrero": [("Impresión gran formato", "Producción"), ("Montaje", "Producción"),
+                ("Instalación en terreno", "Producción")],
+    "Souvenir grabado": [("Grabado", "Producción"), ("Control y embalaje", "Producción")],
 }
 
 DISENO_DEMO = Path(__file__).with_name("diseno_demo.png")
@@ -33,19 +35,12 @@ DISENO_DEMO = Path(__file__).with_name("diseno_demo.png")
 # usuario, nombre, rol, área
 USUARIOS = [
     ("admin", "Administración", Rol.ADMIN, None),
-    ("coordinacion", "Encargada de producción", Rol.COORDINACION, None),
+    ("lider", "Líder de producción", Rol.LIDER, None),
     ("ventas", "Vendedor demo", Rol.VENTAS, None),
-    ("diseno", "Diseñador demo", Rol.DISENO, "Diseño"),
-    ("op_confeccion", "Operario confección", Rol.OPERARIO, "Corte y confección"),
-    ("op_bordado", "Operario bordado", Rol.OPERARIO, "Bordado"),
+    ("diseno", "Diseñador demo", Rol.DISENO, None),
+    ("op_produccion", "Operario producción", Rol.OPERARIO, "Producción"),
     ("op_sublimacion", "Operario sublimación", Rol.OPERARIO, "Sublimación"),
-    ("op_impresion", "Operario impresión", Rol.OPERARIO, "Impresión gran formato"),
-    ("op_grabado", "Operario grabado", Rol.OPERARIO, "Grabado"),
-    ("op_terminacion", "Operario terminación", Rol.OPERARIO, "Terminación y despacho"),
-    ("op_instalacion", "Operario instalación", Rol.OPERARIO, "Instalación"),
-    ("pantalla", "Pantalla del taller", Rol.PANTALLA, None),
 ]
-
 
 class Command(BaseCommand):
     help = "Carga áreas, tipos de trabajo con etapas, un usuario por rol y órdenes ficticias."
@@ -104,26 +99,23 @@ class Command(BaseCommand):
               {"Material": "Madera", "Texto": "25 años"})  # sin diseño: Diseño la ve "por subir"
         o5 = nueva("Letrero", "Pendón roller 2 m", 2, "Impresión gran formato", 9,
                    {"Medidas": "85 x 200 cm", "Soporte": "Tela PVC"})
-        coord = u["coordinacion"]
+        lider, ventas = u["lider"], u["ventas"]
 
         def diseno(o, aceptar):
             with DISENO_DEMO.open("rb") as f:
                 services.subir_diseno(o, u["diseno"], File(f, name="diseno_demo.png"))
-            if aceptar:  # Coordinación valida y Ventas registra la aceptación del cliente (HU05)
-                services.validar_diseno(o, coord, True)
-                services.respuesta_cliente(o, u["ventas"], True, "Aceptado por el cliente (demo)")
+            if aceptar:  # Ventas registra que el cliente aceptó: pasa sola a producción (R-05)
+                services.respuesta_cliente(o, ventas, True, "Aceptado por el cliente (demo)")
 
-        diseno(o5, aceptar=False)  # queda "por validar"
+        diseno(o5, aceptar=False)  # espera la respuesta del cliente
         for o in (o1, o2, o3):
             diseno(o, aceptar=True)
-            services.liberar(o, coord)
-        # o1 avanza Diseño → Confección → Bordado; queda en Bordado
-        for quien in ("diseno", "op_confeccion"):
-            o1.refresh_from_db()
-            services.tomar(o1, u[quien])
-            services.avanzar(o1, u[quien], o1.etapa_actual_id)
-        # o2 avanza Diseño → Sublimación y el operario la toma
+        # o1: la líder asigna Corte y confección; el operario la termina y se le asigna Bordado.
+        o1.refresh_from_db()
+        services.asignar(o1, lider, u["op_produccion"].pk)
+        services.avanzar(o1, u["op_produccion"], o1.etapa_actual_id)
+        o1.refresh_from_db()
+        services.asignar(o1, lider, u["op_produccion"].pk)
+        # o2: asignada en Sublimación. o3 queda en producción sin asignar: la líder la ve en su bandeja.
         o2.refresh_from_db()
-        services.avanzar(o2, u["diseno"], o2.etapa_actual_id)
-        o2.refresh_from_db()
-        services.tomar(o2, u["op_sublimacion"])
+        services.asignar(o2, lider, u["op_sublimacion"].pk)

@@ -18,7 +18,7 @@
       <button class="btn btn-primario" type="submit">Reanudar</button>
     </form>
   {% else %}
-    <p class="ayuda">Solo Coordinación o Administración pueden reanudarlo.</p>
+    <p class="ayuda">Solo la líder de producción puede reanudarlo.</p>
   {% endif %}
 </section>
 {% endif %}
@@ -41,25 +41,13 @@
       {% endfor %}
     </ol>
 
-    {% puede user "liberar" orden as puede_liberar %}
-    {% if puede_liberar and orden.estado == "pendiente_liberacion" %}
-      {% if diseno.estado == "aceptada" %}
-        <form method="post" action="{% url 'orden_liberar' orden.codigo %}">{% csrf_token %}
-          <button class="btn btn-primario btn-bloque" type="submit">Liberar a producción</button>
-        </form>
-      {% else %}
-        <p class="ayuda">Para liberar falta el diseño aceptado por el cliente.</p>
-      {% endif %}
+    {% if orden.estado == "pendiente_liberacion" %}
+      <p class="ayuda">Pasa sola a producción cuando Ventas registre que el cliente aceptó el diseño.</p>
     {% endif %}
 
     {% if orden.estado == "en_produccion" and not orden.detenida %}
       {% puede user "avanzar" orden as puede_avanzar %}
-      {% if puede_avanzar %}
-        {% if not orden.asignado_a %}
-          <form method="post" action="{% url 'orden_tomar' orden.codigo %}">{% csrf_token %}
-            <button class="btn btn-secundario btn-bloque" type="submit">Tomar este trabajo</button>
-          </form>
-        {% endif %}
+      {% if puede_avanzar and orden.asignado_a and terminar_es_mio or puede_avanzar and orden.asignado_a and user.rol != "operario" %}
         <details class="confirmar">
           <summary class="btn {% if terminar_es_mio %}btn-primario{% else %}btn-secundario{% endif %} btn-bloque">Terminar etapa{% if not terminar_es_mio and orden.asignado_a %} en nombre de {{ orden.asignado_a }}{% endif %}</summary>
           <form method="post" action="{% url 'orden_avanzar' orden.codigo %}">{% csrf_token %}
@@ -72,14 +60,19 @@
       {% if puede_detener %}{% include "produccion/_detener.html" with o=orden %}{% endif %}
     {% endif %}
 
+    {% if orden.estado == "en_produccion" and not orden.asignado_a and user.rol == "operario" %}
+      <p class="ayuda">Esta etapa espera que la líder de producción la asigne.</p>
+    {% endif %}
+
     {% if personas is not None %}
-      <form method="post" action="{% url 'orden_priorizar' orden.codigo %}">{% csrf_token %}
-        <label for="persona">{% if orden.prioritaria %}Prioritaria: reasignar a{% else %}Marcar prioritaria y asignar a{% endif %}</label>
+      <form method="post" action="{% url 'orden_asignar' orden.codigo %}">{% csrf_token %}
+        <label for="persona">{% if orden.asignado_a %}Reasignar{% else %}Asignar{% endif %} {{ orden.etapa_actual.nombre }} a</label>
         <select id="persona" name="persona" required>
           {% for p in personas %}<option value="{{ p.pk }}"{% if p.pk == orden.asignado_a_id %} selected{% endif %}>{{ p }}</option>
-          {% empty %}<option value="">Sin personas en {{ orden.etapa_actual.area }}</option>{% endfor %}
+          {% empty %}<option value="">Sin operarios en {{ orden.etapa_actual.area }}</option>{% endfor %}
         </select>
-        <button class="btn btn-secundario btn-bloque" type="submit">{% if orden.prioritaria %}Reasignar{% else %}Priorizar y asignar{% endif %}</button>
+        {% if not orden.prioritaria %}<label class="casilla"><input type="checkbox" name="prioritaria" value="1"> Marcar como prioritaria</label>{% endif %}
+        <button class="btn {% if orden.asignado_a %}btn-secundario{% else %}btn-primario{% endif %} btn-bloque" type="submit">{% if orden.asignado_a %}Reasignar{% else %}Asignar{% endif %}</button>
       </form>
     {% endif %}
   </section>
@@ -101,7 +94,7 @@
     <p class="vacio">Aún no hay versiones de diseño.</p>
   {% endif %}
 
-  {% if diseno.es_imagen %}{% if diseno.estado == "por_validar" or diseno.estado == "validada" %}
+  {% if diseno.es_imagen %}{% if diseno.estado == "por_validar" %}
     <img class="diseno-vista" src="{% url 'diseno_archivo' diseno.pk %}" alt="Diseño versión {{ diseno.numero }}">
   {% endif %}{% endif %}
 
@@ -116,14 +109,9 @@
     {% endif %}
 
     {% if diseno.estado == "por_validar" %}
-      {% puede user "validar_diseno" orden as puede_validar %}
-      {% if puede_validar %}{% url 'diseno_validar' orden.codigo as url_validar %}
-        {% include "produccion/_decision_diseno.html" with url=url_validar titulo="Revisión de Coordinación" aprobar="Validar y enviar al cliente" rechazar="Rechazar" %}
-      {% else %}<p class="ayuda">Esperando la revisión de Coordinación.</p>{% endif %}
-    {% elif diseno.estado == "validada" %}
       {% puede user "aceptar_diseno" orden as puede_aceptar %}
       {% if puede_aceptar %}{% url 'diseno_cliente' orden.codigo as url_cliente %}
-        {% include "produccion/_decision_diseno.html" with url=url_cliente titulo="Respuesta del cliente" aprobar="El cliente aceptó" rechazar="El cliente pidió cambios" %}
+        {% include "produccion/_decision_diseno.html" with url=url_cliente titulo="Respuesta del cliente" aprobar="El cliente aceptó: pasa a producción" rechazar="El cliente pidió cambios" %}
       {% else %}<p class="ayuda">Esperando la respuesta del cliente (la registra Ventas).</p>{% endif %}
     {% endif %}
   {% endif %}

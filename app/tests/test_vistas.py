@@ -12,8 +12,8 @@ from .conftest import CLAVE
 
 
 @pytest.mark.parametrize("usuario,destino", [
-    ("op_bordado", "mi_area"), ("diseno", "mi_area"), ("coord", "tablero"),
-    ("ventas", "tablero"), ("admin", "tablero"), ("pantalla", "tablero"),
+    ("op_prod", "mi_area"), ("diseno", "mi_area"), ("lider", "tablero"),
+    ("ventas", "tablero"), ("admin", "tablero"),
 ])
 def test_cp01_login_redirige_segun_rol(client, usuarios, usuario, destino):
     r = client.post(reverse("login"), {"username": usuario, "password": CLAVE}, follow=True)
@@ -22,9 +22,9 @@ def test_cp01_login_redirige_segun_rol(client, usuarios, usuario, destino):
 
 def test_cp02_login_fallido_mensaje_generico_y_log(client, usuarios, caplog):
     with caplog.at_level("WARNING", logger="seguridad"):
-        r = client.post(reverse("login"), {"username": "op_bordado", "password": "incorrecta"})
+        r = client.post(reverse("login"), {"username": "op_prod", "password": "incorrecta"})
     assert "Usuario o contraseña incorrectos" in r.content.decode()
-    assert "LOGIN_FALLIDO usuario=op_bordado" in caplog.text
+    assert "LOGIN_FALLIDO usuario=op_prod" in caplog.text
     assert "incorrecta" not in caplog.text
 
 
@@ -87,82 +87,89 @@ def test_cp09_xss_e_inyeccion_se_guardan_como_texto(client, usuarios, tipo):
 
 
 def test_cp10_operario_no_puede_crear_orden(client, usuarios, tipo):
-    client.force_login(usuarios["op_bordado"])
+    client.force_login(usuarios["op_prod"])
     assert client.get(reverse("orden_nueva")).status_code == 403
     assert _post_orden(client, tipo).status_code == 403
     assert not Orden.objects.exists()
 
 
-def test_cp12_ventas_post_directo_a_liberar_da_403(client, usuarios, orden):
-    client.force_login(usuarios["ventas"])
-    r = client.post(reverse("orden_liberar", args=[orden.codigo]))
+def test_cp12_lider_post_directo_a_respuesta_del_cliente_da_403(client, usuarios, orden):
+    client.force_login(usuarios["lider"])
+    r = client.post(reverse("diseno_cliente", args=[orden.codigo]), {"decision": "aprobar"})
     assert r.status_code == 403
     orden.refresh_from_db()
     assert orden.estado == Orden.Estado.PENDIENTE_LIBERACION
 
 
-def test_cp13_operario_termina_etapa_desde_mi_area(client, usuarios, orden_en_bordado):
-    client.force_login(usuarios["op_bordado"])
+def test_cp13_operario_termina_etapa_asignada_desde_mi_area(client, usuarios, orden_en_proceso):
+    client.force_login(usuarios["op_prod"])
     html = client.get(reverse("mi_area")).content.decode()
-    assert orden_en_bordado.codigo in html and "Tomar este trabajo" in html
-    client.post(reverse("orden_tomar", args=[orden_en_bordado.codigo]), {"next": reverse("mi_area")})
-    html = client.get(reverse("mi_area")).content.decode()
-    assert "Terminar etapa" in html and "Embalaje (Terminación)" in html  # muestra qué sigue
-    r = client.post(reverse("orden_avanzar", args=[orden_en_bordado.codigo]),
-                    {"etapa_esperada": orden_en_bordado.etapa_actual_id, "next": reverse("mi_area")})
+    assert orden_en_proceso.codigo in html and "Tomar" not in html
+    assert "Terminar etapa" in html and "Embalaje (Producción)" in html  # muestra qué sigue
+    r = client.post(reverse("orden_avanzar", args=[orden_en_proceso.codigo]),
+                    {"etapa_esperada": orden_en_proceso.etapa_actual_id, "next": reverse("mi_area")})
     assert r.status_code == 302 and r.url == reverse("mi_area")
-    orden_en_bordado.refresh_from_db()
-    assert orden_en_bordado.etapa_actual.nombre == "Embalaje"
+    orden_en_proceso.refresh_from_db()
+    assert orden_en_proceso.etapa_actual.nombre == "Embalaje"
+    html = client.get(reverse("mi_area")).content.decode()
+    assert "No tienes trabajos asignados" in html  # Embalaje espera que la líder lo asigne
 
 
-def test_cp15_operario_de_otra_area_post_directo_da_403(client, usuarios, orden_en_bordado):
-    client.force_login(usuarios["op_terminacion"])
+def test_cp15_operario_de_otra_area_post_directo_da_403(client, usuarios, orden_en_proceso):
+    client.force_login(usuarios["op_subli"])
     antes = Evento.objects.count()
-    r = client.post(reverse("orden_avanzar", args=[orden_en_bordado.codigo]),
-                    {"etapa_esperada": orden_en_bordado.etapa_actual_id})
+    r = client.post(reverse("orden_avanzar", args=[orden_en_proceso.codigo]),
+                    {"etapa_esperada": orden_en_proceso.etapa_actual_id})
     assert r.status_code == 403
-    orden_en_bordado.refresh_from_db()
-    assert orden_en_bordado.etapa_actual.nombre == "Bordado" and Evento.objects.count() == antes
+    orden_en_proceso.refresh_from_db()
+    assert orden_en_proceso.etapa_actual.nombre == "Costura" and Evento.objects.count() == antes
 
 
-def test_cp16_doble_envio_muestra_aviso(client, usuarios, orden_en_bordado):
-    client.force_login(usuarios["op_bordado"])
-    url = reverse("orden_avanzar", args=[orden_en_bordado.codigo])
-    datos = {"etapa_esperada": orden_en_bordado.etapa_actual_id}
+def test_cp16_doble_envio_muestra_aviso(client, usuarios, orden_en_proceso):
+    client.force_login(usuarios["op_prod"])
+    url = reverse("orden_avanzar", args=[orden_en_proceso.codigo])
+    datos = {"etapa_esperada": orden_en_proceso.etapa_actual_id}
     client.post(url, datos)
     r = client.post(url, datos, follow=True)
     assert "ya fue avanzada" in r.content.decode()
 
 
-def test_cp17_pantalla_solo_lectura(client, usuarios, orden):
-    client.force_login(usuarios["pantalla"])
-    assert client.get(reverse("tablero")).status_code == 200
-    for nombre in ("orden_liberar", "orden_tomar", "orden_avanzar", "orden_priorizar", "orden_detener",
-                   "orden_reanudar", "diseno_subir", "diseno_validar", "diseno_cliente"):
-        assert client.post(reverse(nombre, args=[orden.codigo]), {"etapa_esperada": 1}).status_code == 403
+def test_cp17_roles_sin_permiso_reciben_403(client, usuarios, orden):
+    """Cada rol solo hace lo suyo: un POST forzado a una acción ajena da 403."""
+    ajenas = {
+        "diseno": ("orden_avanzar", "orden_asignar", "orden_reanudar", "diseno_cliente"),
+        "ventas": ("orden_avanzar", "orden_asignar", "orden_reanudar", "diseno_subir"),
+        "op_prod": ("orden_asignar", "orden_reanudar", "diseno_subir", "diseno_cliente"),
+    }
+    for usuario, acciones in ajenas.items():
+        client.force_login(usuarios[usuario])
+        assert client.get(reverse("tablero")).status_code == 200
+        for nombre in acciones:
+            assert client.post(reverse(nombre, args=[orden.codigo]), {"etapa_esperada": 1}).status_code == 403, (usuario, nombre)
+    client.force_login(usuarios["diseno"])
     assert client.post(reverse("orden_nueva"), {}).status_code == 403
 
 
 def test_acciones_solo_por_post(client, usuarios, orden):
-    client.force_login(usuarios["coord"])
-    assert client.get(reverse("orden_liberar", args=[orden.codigo])).status_code == 405
+    client.force_login(usuarios["lider"])
+    assert client.get(reverse("orden_asignar", args=[orden.codigo])).status_code == 405
 
 
 def test_historial_visible_solo_para_administracion(client, usuarios, orden):
-    client.force_login(usuarios["coord"])
+    client.force_login(usuarios["lider"])
     assert "Historial" not in client.get(orden.get_absolute_url()).content.decode()
     client.force_login(usuarios["admin"])
     assert "Historial" in client.get(orden.get_absolute_url()).content.decode()
 
 
-def test_tablero_parcial_muestra_columnas_y_siguiente(client, usuarios, orden_en_bordado):
-    client.force_login(usuarios["coord"])
+def test_tablero_parcial_muestra_columnas_y_siguiente(client, usuarios, orden_en_proceso):
+    client.force_login(usuarios["lider"])
     html = client.get(reverse("tablero_parcial")).content.decode()
-    assert "Bordado" in html and orden_en_bordado.codigo in html and "Sigue: Embalaje (Terminación)" in html
+    assert "Producción" in html and orden_en_proceso.codigo in html and "Sigue: Embalaje (Producción)" in html
 
 
 def test_cp32_cabeceras_de_seguridad(client, usuarios):
-    client.force_login(usuarios["coord"])
+    client.force_login(usuarios["lider"])
     r = client.get(reverse("tablero"))
     assert r["X-Frame-Options"] == "DENY" and r["X-Content-Type-Options"] == "nosniff"
 
@@ -177,14 +184,14 @@ def test_cp32_post_sin_token_csrf_es_rechazado(usuarios, orden):
     from django.test import Client
 
     c = Client(enforce_csrf_checks=True)
-    c.force_login(usuarios["coord"])
-    assert c.post(reverse("orden_liberar", args=[orden.codigo])).status_code == 403
+    c.force_login(usuarios["lider"])
+    assert c.post(reverse("orden_asignar", args=[orden.codigo])).status_code == 403
     orden.refresh_from_db()
-    assert orden.estado == Orden.Estado.PENDIENTE_LIBERACION
+    assert orden.asignado_a is None
 
 
 def test_cp32_cookie_de_sesion_segura(client, usuarios, settings):
-    r = client.post(reverse("login"), {"username": "coord", "password": CLAVE})
+    r = client.post(reverse("login"), {"username": "lider", "password": CLAVE})
     cookie = r.cookies[settings.SESSION_COOKIE_NAME]
     assert cookie["httponly"] and cookie["samesite"] == "Lax"
     assert settings.SESSION_COOKIE_AGE == 8 * 60 * 60

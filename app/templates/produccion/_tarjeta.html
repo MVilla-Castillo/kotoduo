@@ -6,7 +6,7 @@
   {% if o.etapa_actual %}
     <span class="etapa">{{ o.etapa_actual.nombre }}</span>
     {% if o.detenida %}<span class="motivo">Motivo: {{ o.motivo_detencion|truncatechars:80 }}</span>{% endif %}
-    <span class="quien">{% if o.asignado_a %}En curso: {{ o.asignado_a }}{% else %}Disponible{% endif %}</span>
+    <span class="quien">{% if o.asignado_a %}Asignada a: {{ o.asignado_a }}{% else %}Sin asignar{% endif %}</span>
     <span class="sigue">Sigue: {% if o.sigue %}{{ o.sigue.nombre }} ({{ o.sigue.area }}){% else %}Terminar{% endif %}</span>
   {% else %}
     <span class="etapa">{{ o.tipo }}</span>

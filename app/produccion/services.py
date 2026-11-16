@@ -9,7 +9,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from cuentas import permisos
-from cuentas.models import ROLES_CON_AREA, Rol, Usuario
+from cuentas.models import Rol, Usuario
 
 from .models import Evento, Orden, VersionDiseno, validar_archivo_diseno
 
@@ -38,14 +38,11 @@ def crear_orden(usuario, datos):
     return orden
 
 
-@transaction.atomic
-def liberar(orden, usuario):
-    orden = _bloquear(orden)
-    permisos.exigir(usuario, permisos.LIBERAR, orden)
-    if orden.estado != Estado.PENDIENTE_LIBERACION:
-        raise ValidationError("Solo se pueden liberar órdenes pendientes de liberación.")
-    if not orden.disenos.filter(estado=EstadoDiseno.ACEPTADA).exists():  # HU05 CA3
-        raise ValidationError("No se puede liberar: falta el diseño aceptado por el cliente.")
+def _pasar_a_produccion(orden, usuario):
+    """La orden entra a su primera etapa sin asignar: la líder elige quién la hace (R-05).
+
+    Se llama dentro de la transacción de `respuesta_cliente`, con la fila ya bloqueada.
+    """
     primera = orden.tipo.primera_etapa()
     if primera is None:
         raise ValidationError("El tipo de trabajo no tiene etapas configuradas.")
@@ -53,24 +50,6 @@ def liberar(orden, usuario):
     orden.save(update_fields=["estado", "etapa_actual", "asignado_a", "actualizada_en"])
     _evento(orden, usuario, Evento.Accion.LIBERADA, None, primera,
             estado={"antes": Estado.PENDIENTE_LIBERACION, "despues": Estado.EN_PRODUCCION})
-    return orden
-
-
-@transaction.atomic
-def tomar(orden, usuario):
-    """El trabajador se hace responsable de la etapa actual (RF07, HU03 CA3)."""
-    orden = _bloquear(orden)
-    permisos.exigir(usuario, permisos.AVANZAR, orden)
-    if orden.estado != Estado.EN_PRODUCCION:
-        raise ValidationError("La orden no está en producción.")
-    _no_detenida(orden)
-    if orden.asignado_a_id == usuario.pk:
-        return orden
-    if orden.asignado_a_id is not None:
-        raise ValidationError("Otra persona ya tomó esta tarea.")
-    orden.asignado_a = usuario
-    orden.save(update_fields=["asignado_a", "actualizada_en"])
-    _evento(orden, usuario, Evento.Accion.TOMADA, orden.etapa_actual, orden.etapa_actual)
     return orden
 
 
@@ -91,8 +70,10 @@ def avanzar(orden, usuario, etapa_esperada_id):
         raise ValidationError("La orden ya fue avanzada por otra persona. Revise su estado actual.")
     permisos.exigir(usuario, permisos.AVANZAR, orden)  # área
     _no_detenida(orden)
-    if orden.asignado_a_id not in (None, usuario.pk) and usuario.rol not in (Rol.ADMIN, Rol.COORDINACION):
-        raise ValidationError("Esta tarea la tomó otra persona.")
+    if usuario.rol == Rol.OPERARIO and orden.asignado_a_id != usuario.pk:  # solo lo asignado (R-05)
+        if orden.asignado_a_id is None:
+            raise ValidationError("La líder de producción aún no asigna esta etapa.")
+        raise ValidationError("Esta etapa está asignada a otra persona.")
 
     origen = orden.etapa_actual
     destino = origen.siguiente()
@@ -108,33 +89,35 @@ def avanzar(orden, usuario, etapa_esperada_id):
 
 def _no_detenida(orden):
     if orden.detenida:
-        raise ValidationError(f"La orden está detenida ({orden.motivo_detencion}). Coordinación debe reanudarla.")
+        raise ValidationError(f"La orden está detenida ({orden.motivo_detencion}). La líder de producción debe reanudarla.")
 
 
-# --- Prioridad (HU02 CA2) ---
+# --- Asignación y prioridad (HU02; R-05) ---
 
 def personas_del_area(area_id):
-    """Operarios y diseñadores activos del área: a quienes se puede asignar una orden."""
-    return Usuario.objects.filter(is_active=True, rol__in=ROLES_CON_AREA, area_id=area_id).order_by("first_name", "username")
+    """Operarios activos del área: a quienes la líder puede asignar la etapa actual."""
+    return Usuario.objects.filter(is_active=True, rol=Rol.OPERARIO, area_id=area_id).order_by("first_name", "username")
 
 
 @transaction.atomic
-def priorizar(orden, usuario, persona_id):
-    """Marca la orden como prioritaria (queda primera en las colas) y la asigna a una
-    persona del área de su etapa actual, que la ve como su trabajo en curso."""
+def asignar(orden, usuario, persona_id, prioritaria=False):
+    """La líder asigna la etapa actual a un operario del área, que la ve en Mi área.
+
+    Si se marca como prioritaria, queda primera en las colas (HU02 CA2).
+    """
     orden = _bloquear(orden)
-    permisos.exigir(usuario, permisos.PRIORIZAR, orden)
+    permisos.exigir(usuario, permisos.ASIGNAR, orden)
     if orden.estado != Estado.EN_PRODUCCION:
-        raise ValidationError("Solo se priorizan órdenes en producción.")
+        raise ValidationError("Solo se asignan órdenes en producción.")
     try:
         persona = personas_del_area(orden.etapa_actual.area_id).get(pk=int(persona_id))
     except (TypeError, ValueError, Usuario.DoesNotExist):
-        raise ValidationError("Elija a una persona del área de la etapa actual.")
+        raise ValidationError("Elija a un operario del área de la etapa actual.")
     antes = orden.asignado_a
-    orden.prioritaria, orden.asignado_a = True, persona
+    orden.asignado_a, orden.prioritaria = persona, orden.prioritaria or bool(prioritaria)
     orden.save(update_fields=["prioritaria", "asignado_a", "actualizada_en"])
-    _evento(orden, usuario, Evento.Accion.PRIORIZADA, orden.etapa_actual, orden.etapa_actual,
-            asignado={"antes": str(antes or "—"), "despues": str(persona)})
+    _evento(orden, usuario, Evento.Accion.ASIGNADA, orden.etapa_actual, orden.etapa_actual,
+            asignado={"antes": str(antes or "—"), "despues": str(persona)}, prioritaria=orden.prioritaria)
     return orden
 
 
@@ -184,7 +167,7 @@ def subir_diseno(orden, usuario, archivo):
     orden = _bloquear(orden)
     permisos.exigir(usuario, permisos.SUBIR_DISENO, orden)
     if orden.estado != Estado.PENDIENTE_LIBERACION:
-        raise ValidationError("El diseño solo se cambia antes de liberar la orden.")
+        raise ValidationError("El diseño solo se cambia antes de que la orden pase a producción.")
     if orden.disenos.filter(estado__in=VersionDiseno.ABIERTAS).exists():
         raise ValidationError("Ya hay una versión en revisión o aceptada.")
     if not archivo:
@@ -198,37 +181,23 @@ def subir_diseno(orden, usuario, archivo):
     return orden
 
 
-def _resolver_diseno(orden, usuario, accion, desde, hasta, aprobado, comentario):
-    orden = _bloquear(orden)
-    permisos.exigir(usuario, accion, orden)
-    version = orden.disenos.filter(estado=desde).first()
-    if version is None:
-        raise ValidationError("No hay una versión de diseño esperando esta revisión.")
-    comentario = (comentario or "").strip()[:1000]
-    if not aprobado and not comentario:
-        raise ValidationError("Escriba qué se debe corregir para que Diseño suba una nueva versión.")
-    version.estado = hasta if aprobado else EstadoDiseno.RECHAZADA
-    version.comentario = comentario
-    version.save(update_fields=["estado", "comentario"])
-    if not aprobado:
-        tipo_evento = Evento.Accion.DISENO_RECHAZADO
-    elif hasta == EstadoDiseno.VALIDADA:
-        tipo_evento = Evento.Accion.DISENO_VALIDADO
-    else:
-        tipo_evento = Evento.Accion.DISENO_ACEPTADO
-    _evento(orden, usuario, tipo_evento, version=version.numero, comentario=comentario)
-    return orden
-
-
-@transaction.atomic
-def validar_diseno(orden, usuario, aprobado, comentario=""):
-    """Coordinación revisa la versión antes de enviarla al cliente (supuesto S1)."""
-    return _resolver_diseno(orden, usuario, permisos.VALIDAR_DISENO,
-                            EstadoDiseno.POR_VALIDAR, EstadoDiseno.VALIDADA, aprobado, comentario)
-
-
 @transaction.atomic
 def respuesta_cliente(orden, usuario, aprobado, comentario=""):
-    """Ventas registra si el cliente aceptó la versión validada (cambio C5)."""
-    return _resolver_diseno(orden, usuario, permisos.ACEPTAR_DISENO,
-                            EstadoDiseno.VALIDADA, EstadoDiseno.ACEPTADA, aprobado, comentario)
+    """Ventas registra si el cliente aceptó el diseño (C5). Si lo aceptó, la orden pasa
+    sola a producción (R-05); si pidió cambios, Diseño sube una versión nueva."""
+    orden = _bloquear(orden)
+    permisos.exigir(usuario, permisos.ACEPTAR_DISENO, orden)
+    version = orden.disenos.filter(estado=EstadoDiseno.POR_VALIDAR).first()
+    if version is None or orden.estado != Estado.PENDIENTE_LIBERACION:
+        raise ValidationError("No hay una versión de diseño esperando la respuesta del cliente.")
+    comentario = (comentario or "").strip()[:1000]
+    if not aprobado and not comentario:
+        raise ValidationError("Escriba qué pidió cambiar el cliente para que Diseño suba una nueva versión.")
+    version.estado = EstadoDiseno.ACEPTADA if aprobado else EstadoDiseno.RECHAZADA
+    version.comentario = comentario
+    version.save(update_fields=["estado", "comentario"])
+    accion = Evento.Accion.DISENO_ACEPTADO if aprobado else Evento.Accion.DISENO_RECHAZADO
+    _evento(orden, usuario, accion, version=version.numero, comentario=comentario)
+    if aprobado:
+        _pasar_a_produccion(orden, usuario)
+    return orden

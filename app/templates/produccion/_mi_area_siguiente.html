@@ -1,19 +1,25 @@
+{% if actual_cambio %}
+<p class="aviso-nuevo"><a href="{% url 'mi_area' %}">La líder de producción cambió tus asignaciones. Toca aquí para ver tu trabajo en curso.</a></p>
+{% endif %}
 <section class="tarjeta">
-  <h2>Siguiente disponible <span class="contador">{{ en_cola }} en cola</span></h2>
+  <h2>Después te toca{% if siguiente %} <span class="contador">{{ mas_mias|length|add:1 }} en espera</span>{% endif %}</h2>
   {% if siguiente %}
-    <p class="codigo-grande"><a href="{{ siguiente.get_absolute_url }}">{{ siguiente.codigo }}</a> · {{ siguiente.etapa_actual.nombre }}</p>
+    <p class="codigo-grande"><a href="{{ siguiente.get_absolute_url }}">{{ siguiente.codigo }}</a> · {{ siguiente.etapa_actual.nombre }}
+      {% if siguiente.prioritaria %}<span class="chip chip-prioritaria">Prioritaria</span>{% endif %}</p>
     {% include "produccion/_ficha.html" with o=siguiente %}
-    {% if not actual %}
-      <form method="post" action="{% url 'orden_tomar' siguiente.codigo %}">
-        {% csrf_token %}
-        <input type="hidden" name="next" value="{% url 'mi_area' %}">
-        <button class="btn btn-primario btn-bloque" type="submit">Tomar este trabajo</button>
-      </form>
-    {% else %}
-      <p class="ayuda">Podrás tomarlo cuando termines el trabajo en curso.</p>
+    <p class="ayuda">Lo empiezas cuando termines el trabajo en curso.</p>
+    {% if mas_mias %}
+      <h3 class="subtitulo-cola">Luego, en este orden</h3>
+      <ol class="cola-asignada">
+        {% for o in mas_mias %}
+          <li><a href="{{ o.get_absolute_url }}">{{ o.codigo }}</a> · {{ o.etapa_actual.nombre }} · {{ o.producto }} × {{ o.cantidad }}
+            <span class="ayuda">· entrega {{ o.fecha_entrega|date:"d-m-Y" }}</span>
+            {% if o.prioritaria %}<span class="chip chip-prioritaria">Prioritaria</span>{% endif %}</li>
+        {% endfor %}
+      </ol>
     {% endif %}
   {% else %}
-    <p class="vacio">No hay trabajos esperando en tu área. Esta lista se actualiza sola.</p>
+    <p class="vacio">No tienes otro trabajo asignado. Esta lista se actualiza sola.</p>
   {% endif %}
-  {% if tomadas_por_otros %}<p class="ayuda">{{ tomadas_por_otros }} trabajo(s) en curso por compañeros del área.</p>{% endif %}
+  {% if sin_asignar %}<p class="ayuda">{{ sin_asignar }} trabajo(s) de tu área esperan que la líder los asigne.</p>{% endif %}
 </section>

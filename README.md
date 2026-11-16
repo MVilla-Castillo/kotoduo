@@ -2,7 +2,7 @@
 
 Prototipo funcional del Proyecto Integrado, construido en el Sprint 1 (12 al 16 de noviembre de 2026). Cada orden avanza por las etapas de su tipo de trabajo; cada área ve su tarea actual y la siguiente; cada cambio queda en el historial.
 
-Control y diseños: ninguna orden se libera sin un diseño aceptado (Diseño sube la versión → Coordinación la valida → Ventas registra la respuesta del cliente); cualquier trabajador detiene un trabajo con un comentario y solo Coordinación o Administración lo reanudan; Coordinación marca una orden como prioritaria y la asigna a una persona del área. Los archivos de diseño se guardan en `app/media/disenos/` (no versionado) y solo se descargan con sesión iniciada.
+Flujo (como lo indicó Kotoduo): Ventas registra la orden → Diseño sube la versión → Ventas registra el OK del cliente y la orden pasa sola a producción → la líder de producción asigna cada etapa a un operario de Producción o de Sublimación (y puede marcarla prioritaria) → el operario ve en Mi área lo asignado y lo termina en 2 toques. Cualquier trabajador detiene un trabajo con un comentario y solo la líder o Administración lo reanudan. Los archivos de diseño se guardan en `app/media/disenos/` (no versionado) y solo se descargan con sesión iniciada.
 
 | Carpeta | Contenido |
 |---|---|
@@ -23,14 +23,14 @@ copy .env.example .env                    # completar valores (solo la primera v
 .venv\Scripts\python manage.py runserver
 ```
 
-Para la disertación existe una base aparte, `kotoduo_demo`, cargada con `seed_demo` (órdenes con diseño aceptado, una por validar y otra por subir), sin tocar la base de desarrollo. Se levanta con `DEBUG=False` para que un enlace equivocado muestre la página 404 en español y no la página técnica de Django (`--insecure` sirve los archivos estáticos sin Nginx):
+Para la disertación existe una base aparte, `kotoduo_demo`, cargada con `seed_demo` (2 áreas, 6 usuarios y 5 órdenes: tres en producción, una de ellas sin asignar; una esperando al cliente y otra sin diseño), sin tocar la base de desarrollo. Se levanta con `DEBUG=False` para que un enlace equivocado muestre la página 404 en español y no la página técnica de Django (`--insecure` sirve los archivos estáticos sin Nginx):
 
 ```powershell
 cd app; $env:DB_NAME = "kotoduo_demo"; $env:DEBUG = "False"; $env:SECURE_SSL_REDIRECT = "False"
 .venv\Scripts\python manage.py runserver 127.0.0.1:8001 --insecure
 ```
 
-Abrir http://127.0.0.1:8000 (o :8001 para la demo). Usuarios demo (contraseña = `DEMO_PASSWORD` de `app/.env`): `admin`, `coordinacion`, `ventas`, `diseno`, `op_bordado`, `op_confeccion`, `op_sublimacion`, `op_impresion`, `op_grabado`, `op_terminacion`, `op_instalacion`, `pantalla`.
+Abrir http://127.0.0.1:8000 (o :8001 para la demo). Usuarios demo (contraseña = `DEMO_PASSWORD` de `app/.env`): `admin` (Administración), `lider` (Líder de producción), `ventas`, `diseno`, `op_produccion` (operario de Producción), y `op_sublimacion` (operario de Sublimación). Solo la líder reanuda un trabajo detenido.
 
 ## Pruebas
 

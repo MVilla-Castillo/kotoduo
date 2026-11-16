@@ -52,25 +52,25 @@ def _volver(request, defecto):
 
 @login_required
 def inicio(request):
-    return redirect("mi_area" if request.user.rol in ROLES_CON_AREA else "tablero")
+    return redirect("mi_area" if request.user.rol in ROLES_MI_AREA else "tablero")
 
 
-# Qué respuesta espera cada orden pendiente según el estado de su diseño.
-RESPUESTAS = [
-    (permisos.VALIDAR_DISENO, VersionDiseno.Estado.POR_VALIDAR, "Validar el diseño"),
-    (permisos.ACEPTAR_DISENO, VersionDiseno.Estado.VALIDADA, "Registrar la respuesta del cliente"),
-    (permisos.LIBERAR, VersionDiseno.Estado.ACEPTADA, "Liberar a producción"),
-]
+# Operario: sus etapas asignadas. Diseño: los diseños por subir.
+ROLES_MI_AREA = {Rol.OPERARIO, Rol.DISENO}
 
 
-def _por_responder(usuario, pendientes):
-    """Órdenes pendientes que esperan una acción de este usuario (bandeja del tablero)."""
+def _por_responder(usuario, pendientes, en_produccion):
+    """Órdenes que esperan una acción de este usuario (bandeja del tablero).
+
+    Ventas: registrar la respuesta del cliente. Líder: asignar la etapa a un operario.
+    """
     lista = []
-    for o in pendientes:
-        diseno = o.diseno_actual
-        for accion, estado, texto in RESPUESTAS:
-            if diseno and diseno.estado == estado and permisos.puede(usuario, accion, o):
-                lista.append((o, texto))
+    if permisos.puede(usuario, permisos.ACEPTAR_DISENO):
+        lista += [(o, "Registrar la respuesta del cliente") for o in pendientes
+                  if o.diseno_actual and o.diseno_actual.estado == VersionDiseno.Estado.POR_VALIDAR]
+    if permisos.puede(usuario, permisos.ASIGNAR):
+        lista += [(o, f"Asignar {o.etapa_actual.nombre} a un operario") for o in en_produccion
+                  if o.asignado_a_id is None and not o.detenida]
     return lista
 
 
@@ -85,12 +85,12 @@ def _contexto_tablero(usuario):
     )
     terminadas = list(Orden.objects.filter(estado=Estado.TERMINADA).select_related("tipo").order_by("-actualizada_en")[:10])
     # Las columnas sin trabajos se juntan en una sola al final, salvo la del área propia (R-11).
-    vacias = (["Pendientes de liberación"] if not pendientes else []) \
+    vacias = (["Esperando diseño"] if not pendientes else []) \
         + [str(area) for area, ordenes in columnas if not ordenes and area.id != usuario.area_id] \
         + (["Terminadas recientes"] if not terminadas else [])
     return {
         "detenidas": [o for o in en_produccion if o.detenida],  # aviso en el tablero (RF12, C8)
-        "por_responder": _por_responder(usuario, pendientes),
+        "por_responder": _por_responder(usuario, pendientes, en_produccion),
         "columnas": [(area, ordenes) for area, ordenes in columnas if ordenes or area.id == usuario.area_id],
         "pendientes": pendientes,
         "terminadas": terminadas,
@@ -117,36 +117,42 @@ def _contexto_mi_area(usuario):
         Orden.objects.filter(estado=Estado.EN_PRODUCCION, etapa_actual__area_id=usuario.area_id)
         .select_related("tipo", "etapa_actual__area", "asignado_a").prefetch_related("disenos")
     )
-    en_curso = [o for o in cola if o.asignado_a_id == usuario.pk]
-    disponibles = [o for o in cola if o.asignado_a_id is None and not o.detenida]
+    # Solo lo que la líder le asignó (R-05); las prioritarias van primero (orden del modelo).
+    mias = [o for o in cola if o.asignado_a_id == usuario.pk]
     return {
-        "actual": en_curso[0] if en_curso else None,
-        "tambien_mias": en_curso[1:],
-        "siguiente": disponibles[0] if disponibles else None,
-        "en_cola": len(disponibles),
-        "tomadas_por_otros": sum(1 for o in cola if o.asignado_a_id not in (None, usuario.pk)),
+        "actual": mias[0] if mias else None,
+        "siguiente": mias[1] if len(mias) > 1 else None,
+        "mas_mias": mias[2:],
+        "total_mias": len(mias),
+        "sin_asignar": sum(1 for o in cola if o.asignado_a_id is None),
     }
 
 
 @login_required
 def mi_area(request):
+    if request.user.rol == Rol.DISENO:
+        # Órdenes sin diseño en curso: nunca tuvieron versión o el cliente pidió cambios.
+        return render(request, "produccion/mi_area_diseno.html", {
+            "disenos_por_subir": Orden.objects.filter(estado=Estado.PENDIENTE_LIBERACION)
+            .exclude(disenos__estado__in=VersionDiseno.ABIERTAS).prefetch_related("disenos"),
+            "esperando_cliente": Orden.objects.filter(
+                estado=Estado.PENDIENTE_LIBERACION, disenos__estado=VersionDiseno.Estado.POR_VALIDAR),
+        })
     if request.user.rol not in ROLES_CON_AREA or request.user.area_id is None:
         return redirect("tablero")
-    contexto = _contexto_mi_area(request.user)
-    if request.user.rol == Rol.DISENO:
-        # Órdenes sin diseño en curso: nunca tuvieron versión o la última fue rechazada.
-        contexto["disenos_por_subir"] = (
-            Orden.objects.filter(estado=Estado.PENDIENTE_LIBERACION)
-            .exclude(disenos__estado__in=VersionDiseno.ABIERTAS).prefetch_related("disenos")
-        )
-    return render(request, "produccion/mi_area.html", contexto)
+    return render(request, "produccion/mi_area.html", _contexto_mi_area(request.user))
 
 
 @login_parcial
 def mi_area_siguiente(request):
     if request.user.rol not in ROLES_CON_AREA or request.user.area_id is None:
         return redirect("tablero")
-    return render(request, "produccion/_mi_area_siguiente.html", _contexto_mi_area(request.user))
+    contexto = _contexto_mi_area(request.user)
+    # Si la líder asignó un trabajo que pasa a ser el actual (p. ej., prioritario), se avisa
+    # en vez de recargar sola la sección "En curso", que puede tener un formulario abierto.
+    actual = contexto["actual"]
+    contexto["actual_cambio"] = request.GET.get("actual", "") != (str(actual.pk) if actual else "")
+    return render(request, "produccion/_mi_area_siguiente.html", contexto)
 
 
 @login_required
@@ -155,7 +161,7 @@ def orden_nueva(request):
     form = OrdenForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         orden = services.crear_orden(request.user, form.datos())
-        messages.success(request, f"Orden {orden.codigo} registrada. Queda pendiente de liberación.")
+        messages.success(request, f"Orden {orden.codigo} registrada. Ahora Diseño sube el diseño para mostrarlo al cliente.")
         return redirect(orden)
     return render(request, "produccion/orden_nueva.html", {"form": form})
 
@@ -179,13 +185,12 @@ def orden_detalle(request, codigo):
     if permisos.puede(request.user, permisos.ADMINISTRAR):
         eventos = orden.eventos.select_related("usuario", "etapa_origen", "etapa_destino")
     personas = None
-    if orden.estado == Estado.EN_PRODUCCION and permisos.puede(request.user, permisos.PRIORIZAR, orden):
+    if orden.estado == Estado.EN_PRODUCCION and permisos.puede(request.user, permisos.ASIGNAR, orden):
         personas = services.personas_del_area(orden.etapa_actual.area_id)
     versiones = list(orden.disenos.all())
     diseno = versiones[-1] if versiones else None
-    # "Terminar etapa" es la acción principal solo para quien hace el trabajo; para el resto es secundaria (R-10).
-    terminar_es_mio = orden.asignado_a_id == request.user.id or (
-        not orden.asignado_a_id and orden.etapa_actual_id and request.user.area_id == orden.etapa_actual.area_id)
+    # "Terminar etapa" es la acción principal solo para quien tiene la etapa asignada (RI-08).
+    terminar_es_mio = orden.asignado_a_id == request.user.id
     return render(request, "produccion/orden_detalle.html", {
         "orden": orden, "ruta": ruta, "eventos": eventos, "personas": personas, "terminar_es_mio": terminar_es_mio,
         "versiones": versiones, "diseno": diseno,
@@ -205,24 +210,6 @@ def _accion(request, codigo, funcion, *args):
 
 @require_POST
 @login_required
-def orden_liberar(request, codigo):
-    ok, orden = _accion(request, codigo, services.liberar)
-    if ok:
-        messages.success(request, f"{orden.codigo} liberada: está en la cola de {orden.etapa_actual.area}.")
-    return _volver(request, orden)
-
-
-@require_POST
-@login_required
-def orden_tomar(request, codigo):
-    ok, orden = _accion(request, codigo, services.tomar)
-    if ok:
-        messages.success(request, f"Tomaste {orden.codigo}: {orden.etapa_actual.nombre}.")
-    return _volver(request, orden)
-
-
-@require_POST
-@login_required
 def orden_avanzar(request, codigo):
     ok, orden = _accion(request, codigo, services.avanzar, request.POST.get("etapa_esperada"))
     if ok:
@@ -235,10 +222,12 @@ def orden_avanzar(request, codigo):
 
 @require_POST
 @login_required
-def orden_priorizar(request, codigo):
-    ok, orden = _accion(request, codigo, services.priorizar, request.POST.get("persona"))
+def orden_asignar(request, codigo):
+    prioritaria = request.POST.get("prioritaria") == "1"
+    ok, orden = _accion(request, codigo, services.asignar, request.POST.get("persona"), prioritaria)
     if ok:
-        messages.success(request, f"{orden.codigo} es prioritaria y quedó asignada a {orden.asignado_a}.")
+        extra = " Es prioritaria." if orden.prioritaria else ""
+        messages.success(request, f"{orden.etapa_actual.nombre} de {orden.codigo} asignada a {orden.asignado_a}.{extra}")
     return _volver(request, orden)
 
 
@@ -247,7 +236,7 @@ def orden_priorizar(request, codigo):
 def orden_detener(request, codigo):
     ok, orden = _accion(request, codigo, services.detener, request.POST.get("motivo"))
     if ok:
-        messages.success(request, f"{orden.codigo} detenida. Coordinación ve el aviso en el tablero.")
+        messages.success(request, f"{orden.codigo} detenida. La líder de producción ve el aviso en el tablero.")
     return _volver(request, orden)
 
 
@@ -265,28 +254,22 @@ def orden_reanudar(request, codigo):
 def diseno_subir(request, codigo):
     ok, orden = _accion(request, codigo, services.subir_diseno, request.FILES.get("archivo"))
     if ok:
-        messages.success(request, "Versión de diseño subida. Queda por validar.")
+        messages.success(request, "Versión de diseño subida. Ventas la muestra al cliente y registra su respuesta.")
     return redirect(orden)
-
-
-def _decision_diseno(request, codigo, funcion, texto_ok):
-    aprobado = request.POST.get("decision") == "aprobar"
-    ok, orden = _accion(request, codigo, funcion, aprobado, request.POST.get("comentario"))
-    if ok:
-        messages.success(request, texto_ok if aprobado else "Diseño rechazado. Diseño debe subir una nueva versión.")
-    return redirect(orden)
-
-
-@require_POST
-@login_required
-def diseno_validar(request, codigo):
-    return _decision_diseno(request, codigo, services.validar_diseno, "Diseño validado. Falta la respuesta del cliente.")
 
 
 @require_POST
 @login_required
 def diseno_cliente(request, codigo):
-    return _decision_diseno(request, codigo, services.respuesta_cliente, "Aceptación del cliente registrada. La orden se puede liberar.")
+    aprobado = request.POST.get("decision") == "aprobar"
+    ok, orden = _accion(request, codigo, services.respuesta_cliente, aprobado, request.POST.get("comentario"))
+    if ok:
+        if aprobado:
+            messages.success(request, f"El cliente aceptó el diseño. {orden.codigo} pasó a producción: "
+                                      f"{orden.etapa_actual.nombre} ({orden.etapa_actual.area}), esperando asignación.")
+        else:
+            messages.success(request, "Cambios registrados. Diseño debe subir una nueva versión.")
+    return redirect(orden)
 
 
 @login_required

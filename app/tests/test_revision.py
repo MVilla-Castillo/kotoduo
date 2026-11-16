@@ -6,8 +6,8 @@ from produccion import services
 from .conftest import archivo_png
 
 
-def test_refresco_reemplaza_solo_columnas_y_avisos(client, usuarios, orden_en_bordado):
-    client.force_login(usuarios["coord"])
+def test_refresco_reemplaza_solo_columnas_y_avisos(client, usuarios, orden_en_proceso):
+    client.force_login(usuarios["lider"])
     pagina = client.get(reverse("tablero")).content.decode()
     assert 'id="tablero" class="kanban"' in pagina  # el contenedor con desplazamiento no se recrea
     parcial = client.get(reverse("tablero_parcial")).content.decode()
@@ -17,24 +17,23 @@ def test_refresco_reemplaza_solo_columnas_y_avisos(client, usuarios, orden_en_bo
 
 def test_bandeja_muestra_lo_que_espera_a_cada_rol(client, usuarios, orden):
     services.subir_diseno(orden, usuarios["diseno"], archivo_png())
-    client.force_login(usuarios["coord"])
-    assert "Validar el diseño" in client.get(reverse("tablero")).content.decode()
+    client.force_login(usuarios["ventas"])
+    assert "Registrar la respuesta del cliente" in client.get(reverse("tablero")).content.decode()
+    client.force_login(usuarios["lider"])
+    assert "Esperan tu respuesta" not in client.get(reverse("tablero")).content.decode()
+
+    services.respuesta_cliente(orden, usuarios["ventas"], True)  # pasa sola a producción
+    assert "Asignar Sublimado a un operario" in client.get(reverse("tablero")).content.decode()
     client.force_login(usuarios["ventas"])
     assert "Esperan tu respuesta" not in client.get(reverse("tablero")).content.decode()
-
-    services.validar_diseno(orden, usuarios["coord"], True)
-    assert "Registrar la respuesta del cliente" in client.get(reverse("tablero")).content.decode()
-    services.respuesta_cliente(orden, usuarios["ventas"], True)
-    client.force_login(usuarios["coord"])
-    assert "Liberar a producción" in client.get(reverse("tablero")).content.decode()
-    client.force_login(usuarios["op_bordado"])
+    client.force_login(usuarios["op_prod"])
     assert "Esperan tu respuesta" not in client.get(reverse("tablero")).content.decode()
 
 
-def test_historial_en_palabras(client, usuarios, orden_en_bordado):
+def test_historial_en_palabras(client, usuarios, orden_en_proceso):
     client.force_login(usuarios["admin"])
-    html = client.get(orden_en_bordado.get_absolute_url()).content.decode()
-    assert "Estado: Pendiente de liberación → En producción" in html
+    html = client.get(orden_en_proceso.get_absolute_url()).content.decode()
+    assert "Estado: Esperando diseño → En producción" in html
     assert "Versión: 1" in html
     assert "pendiente_liberacion" not in html
 
@@ -47,7 +46,7 @@ def test_cp24_csp_y_cookie_csrf_httponly(client, db):
 
 
 def test_seg10_pagina_404_generica_en_espanol(client, usuarios):
-    client.force_login(usuarios["coord"])
+    client.force_login(usuarios["lider"])
     r = client.get("/no-existe/")
     assert r.status_code == 404
     assert "No encontramos esa página" in r.content.decode()

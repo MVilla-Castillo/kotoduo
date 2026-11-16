@@ -1,6 +1,6 @@
 {% if pendientes %}
 <section class="columna columna-pendiente">
-  <h2>Pendientes de liberación <span class="contador">{{ pendientes|length }}</span></h2>
+  <h2>Esperando diseño <span class="contador">{{ pendientes|length }}</span></h2>
   {% for o in pendientes %}{% include "produccion/_tarjeta.html" %}{% endfor %}
 </section>
 {% endif %}

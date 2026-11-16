@@ -1,5 +1,5 @@
 {% load static permisos_tags %}<!doctype html>
-<html lang="es"{% if user.rol == 'pantalla' %} class="modo-pantalla"{% endif %}>{# en <html>: los tamaños en rem crecen en la pantalla del taller #}
+<html lang="es">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -13,9 +13,8 @@
   <header class="barra">
     <a class="marca" href="{% url 'inicio' %}">Kotoduo<span class="marca-sub"> · Producción</span></a>
     <nav class="menu">
-      {% if user.area_id and user.rol == 'operario' or user.area_id and user.rol == 'diseno' %}
-        <a href="{% url 'mi_area' %}">Mi área</a>
-      {% endif %}
+      {% if user.area_id and user.rol == 'operario' %}<a href="{% url 'mi_area' %}">Mi área</a>{% endif %}
+      {% if user.rol == 'diseno' %}<a href="{% url 'mi_area' %}">Diseños</a>{% endif %}
       <a href="{% url 'tablero' %}">Tablero</a>
       {% puede user "crear_orden" as puede_crear %}{% if puede_crear %}<a href="{% url 'orden_nueva' %}">Nueva orden</a>{% endif %}
       {% puede user "administrar" as es_admin %}{% if es_admin %}<a href="{% url 'admin:index' %}">Administración</a>{% endif %}

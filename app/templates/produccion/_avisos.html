@@ -2,7 +2,7 @@
   {% if por_responder %}
   <section class="bandeja">
     <h2>Esperan tu respuesta <span class="contador">{{ por_responder|length }}</span></h2>
-    <ul>{% for o, texto in por_responder %}<li><a href="{{ o.get_absolute_url }}#diseno">{{ o.codigo }}</a> · {{ o.producto }}: {{ texto }}</li>{% endfor %}</ul>
+    <ul>{% for o, texto in por_responder %}<li><a href="{{ o.get_absolute_url }}">{{ o.codigo }}</a> · {{ o.producto }}: {{ texto }}</li>{% endfor %}</ul>
   </section>
   {% endif %}
   {% if detenidas %}

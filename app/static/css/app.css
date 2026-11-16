@@ -125,11 +125,6 @@ textarea { min-height: 96px; }
 .tabla { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .tabla th, .tabla td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--borde); white-space: nowrap; }
 
-/* Pantalla del taller: legible a ~3 m (RNF01). La clase va en <html>, así todo lo medido en rem crece. */
-html.modo-pantalla { font-size: 20px; }
-.modo-pantalla h2 { font-size: 1.25rem; }
-.modo-pantalla .orden .codigo { font-size: 1.2rem; }
-.modo-pantalla .orden .fecha { font-weight: 600; color: var(--texto); }
 
 /* Sprint 2: prioridad, detención y diseños */
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -176,7 +171,15 @@ html.modo-pantalla { font-size: 20px; }
   .columna-vacias { flex: 0 0 220px; }
 }
 
-/* Pantalla del taller: nadie la desplaza, así que todas las columnas a la vista, en filas */
-.modo-pantalla .contenido { max-width: none; }
-.modo-pantalla .kanban { flex-wrap: wrap; overflow-x: visible; }
-.modo-pantalla .columna { flex: 1 1 340px; max-width: none; }
+
+/* Casilla en línea con su texto (Asignar: marcar como prioritaria) */
+.casilla { display: flex; align-items: center; gap: .5rem; margin: .5rem 0; font-weight: normal; }
+.casilla input { width: 1.25rem; height: 1.25rem; }
+
+/* Mi área: el resto de los trabajos asignados, en orden, y aviso de cambios de la líder */
+.subtitulo-cola { font-size: 1rem; margin: 1rem 0 .25rem; }
+.cola-asignada { margin: 0; padding-left: 1.25rem; }
+.cola-asignada li { padding: .375rem 0; border-bottom: 1px solid var(--borde); }
+.cola-asignada li:last-child { border-bottom: 0; }
+.aviso-nuevo { background: var(--superficie); border: 1px solid var(--borde); border-left: 4px solid var(--primario);
+  border-radius: 8px; padding: .75rem 1rem; margin: 0 0 1rem; font-weight: 600; }

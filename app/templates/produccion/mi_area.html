@@ -3,18 +3,15 @@
 {% block contenido %}
 <div class="encabezado"><h1>Mi área: {{ user.area }}</h1></div>
 
-{# Diseño: sin diseño aceptado nada se libera, así que lo pendiente va primero (R-13) #}
-{% if disenos_por_subir %}{% include "produccion/_disenos_por_subir.html" %}{% endif %}
-
 <section class="tarjeta destacada">
-  <h2>En curso</h2>
+  <h2>En curso{% if total_mias %} <span class="contador">{{ total_mias }} asignado{{ total_mias|pluralize }}</span>{% endif %}</h2>
   {% if actual %}
     <p class="codigo-grande"><a href="{{ actual.get_absolute_url }}">{{ actual.codigo }}</a> · {{ actual.etapa_actual.nombre }}
       {% if actual.prioritaria %}<span class="chip chip-prioritaria">Prioritaria</span>{% endif %}</p>
     {% include "produccion/_ficha.html" with o=actual %}
     <p class="sigue">Después va a: {% if actual.sigue %}<strong>{{ actual.sigue.nombre }} ({{ actual.sigue.area }})</strong>{% else %}<strong>Terminada</strong>{% endif %}</p>
     {% if actual.detenida %}
-      <p class="aviso">Detenida: {{ actual.motivo_detencion }}. Espera a que Coordinación la reanude.</p>
+      <p class="aviso">Detenida: {{ actual.motivo_detencion }}. Espera a que la líder de producción la reanude.</p>
     {% else %}
       <details class="confirmar">
         <summary class="btn btn-primario btn-bloque">Terminar etapa</summary>
@@ -27,17 +24,12 @@
       </details>
       {% url 'mi_area' as volver %}{% include "produccion/_detener.html" with o=actual next=volver %}
     {% endif %}
-    {% if tambien_mias %}
-      <p class="ayuda">También tienes asignado: {% for o in tambien_mias %}<a href="{{ o.get_absolute_url }}">{{ o.codigo }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
-    {% endif %}
   {% else %}
-    <p class="vacio">No tienes un trabajo en curso.</p>
+    <p class="vacio">No tienes trabajos asignados. La líder de producción te asignará el siguiente.</p>
   {% endif %}
 </section>
 
-<div hx-get="{% url 'mi_area_siguiente' %}" hx-trigger="every 5s" hx-swap="innerHTML">
+<div hx-get="{% url 'mi_area_siguiente' %}?actual={{ actual.pk|default:'' }}" hx-trigger="every 5s" hx-swap="innerHTML">
   {% include "produccion/_mi_area_siguiente.html" %}
 </div>
-
-{% if disenos_por_subir is not None and not disenos_por_subir %}{% include "produccion/_disenos_por_subir.html" %}{% endif %}
 {% endblock %}

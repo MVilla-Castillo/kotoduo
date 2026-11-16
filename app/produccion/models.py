@@ -72,7 +72,7 @@ class Orden(models.Model):
     """Orden de trabajo con su ficha de producción: fuente única por trabajo (N1)."""
 
     class Estado(models.TextChoices):
-        PENDIENTE_LIBERACION = "pendiente_liberacion", "Pendiente de liberación"
+        PENDIENTE_LIBERACION = "pendiente_liberacion", "Esperando diseño"
         EN_PRODUCCION = "en_produccion", "En producción"
         TERMINADA = "terminada", "Terminada"
 
@@ -191,17 +191,17 @@ class VersionDiseno(models.Model):
 
     El archivo queda en el repositorio documental local (MEDIA_ROOT/disenos) y la
     base guarda sus metadatos: versión, huella SHA-256, estado y responsable.
-    Flujo: Diseño sube → Coordinación valida (S1) → Ventas registra la respuesta del
-    cliente (C5). Un rechazo exige comentario y Diseño sube una versión nueva.
+    Flujo: Diseño sube → Ventas registra la respuesta del cliente (C5, R-05); si la
+    acepta, la orden pasa sola a producción. Un rechazo exige comentario y Diseño
+    sube una versión nueva.
     """
 
     class Estado(models.TextChoices):
-        POR_VALIDAR = "por_validar", "Por validar"
-        VALIDADA = "validada", "Validada, espera al cliente"
+        POR_VALIDAR = "por_validar", "Esperando al cliente"
         ACEPTADA = "aceptada", "Aceptada por el cliente"
         RECHAZADA = "rechazada", "Rechazada"
 
-    ABIERTAS = [Estado.POR_VALIDAR, Estado.VALIDADA, Estado.ACEPTADA]
+    ABIERTAS = [Estado.POR_VALIDAR, Estado.ACEPTADA]
 
     orden = models.ForeignKey(Orden, on_delete=models.PROTECT, related_name="disenos")
     numero = models.PositiveSmallIntegerField("versión")
@@ -221,7 +221,7 @@ class VersionDiseno(models.Model):
             models.UniqueConstraint(fields=["orden", "numero"], name="diseno_version_unica"),
             # A lo más una versión en curso o aceptada por orden.
             models.UniqueConstraint(
-                fields=["orden"], condition=models.Q(estado__in=["por_validar", "validada", "aceptada"]),
+                fields=["orden"], condition=models.Q(estado__in=["por_validar", "aceptada"]),
                 name="diseno_una_version_abierta",
             ),
         ]
@@ -243,15 +243,16 @@ class Evento(models.Model):
 
     class Accion(models.TextChoices):
         CREADA = "creada", "Creada"
-        LIBERADA = "liberada", "Liberada"
-        TOMADA = "tomada", "Tomada"
+        LIBERADA = "liberada", "Pasó a producción"
+        TOMADA = "tomada", "Tomada"  # histórico: hoy la líder asigna (R-05)
         AVANZADA = "avanzada", "Avanzada"
         TERMINADA = "terminada", "Terminada"
         PRIORIZADA = "priorizada", "Priorizada y asignada"
+        ASIGNADA = "asignada", "Asignada"
         DETENIDA = "detenida", "Detenida"
         REANUDADA = "reanudada", "Reanudada"
         DISENO_SUBIDO = "diseno_subido", "Diseño subido"
-        DISENO_VALIDADO = "diseno_validado", "Diseño validado"
+        DISENO_VALIDADO = "diseno_validado", "Diseño validado"  # histórico
         DISENO_ACEPTADO = "diseno_aceptado", "Diseño aceptado por el cliente"
         DISENO_RECHAZADO = "diseno_rechazado", "Diseño rechazado"
 

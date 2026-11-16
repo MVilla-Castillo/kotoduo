@@ -1,6 +1,7 @@
 """Matriz de permisos: fuente única de autorización (SEG-01).
 
-Refleja la matriz del Informe 1 (§10.1.1) con los cambios C3–C5 del Informe 2.
+Refleja la matriz del Informe 1 (§10.1.1) con los cambios C3–C5 y el flujo que
+confirmó Kotoduo (R-05): Ventas registra el OK del cliente y la líder asigna.
 Toda acción de escritura se verifica en el servidor con `exigir()`, aunque la
 interfaz oculte el botón. Una acción no listada se deniega por defecto.
 """
@@ -13,30 +14,26 @@ from .models import ROLES_CON_AREA, Rol
 VER_TABLERO = "ver_tablero"
 CREAR_ORDEN = "crear_orden"
 EDITAR_ORDEN = "editar_orden"  # Sprint 2
-LIBERAR = "liberar"
-PRIORIZAR = "priorizar"  # priorizar y reasignar
+ASIGNAR = "asignar"  # asignar la etapa actual a un operario y marcar prioridad (R-05)
 SUBIR_DISENO = "subir_diseno"
-VALIDAR_DISENO = "validar_diseno"  # supuesto S1
-ACEPTAR_DISENO = "aceptar_diseno"  # cambio C5
+ACEPTAR_DISENO = "aceptar_diseno"  # Ventas registra la respuesta del cliente (C5, R-05)
 DETENER = "detener"  # supuesto S2
 REANUDAR = "reanudar"  # supuesto S3
-AVANZAR = "avanzar"  # tomar y terminar etapa
+AVANZAR = "avanzar"  # terminar la etapa asignada
 ADMINISTRAR = "administrar"  # usuarios, configuración e historial
 
-A, C, V, D, O, P = Rol.ADMIN, Rol.COORDINACION, Rol.VENTAS, Rol.DISENO, Rol.OPERARIO, Rol.PANTALLA
+A, L, V, D, O = Rol.ADMIN, Rol.LIDER, Rol.VENTAS, Rol.DISENO, Rol.OPERARIO
 
 MATRIZ = {
-    VER_TABLERO: {A, C, V, D, O, P},
-    CREAR_ORDEN: {A, C, V},
-    EDITAR_ORDEN: {A, C, V},  # Ventas: solo propias
-    LIBERAR: {A, C},
-    PRIORIZAR: {A, C},
-    SUBIR_DISENO: {A, C, D},
-    VALIDAR_DISENO: {A, C},
-    ACEPTAR_DISENO: {A, C, V},
-    DETENER: {A, C, V, D, O},
-    REANUDAR: {A, C},
-    AVANZAR: {A, C, D, O},  # Diseño y Operario: solo su área
+    VER_TABLERO: {A, L, V, D, O},
+    CREAR_ORDEN: {A, L, V},
+    EDITAR_ORDEN: {A, L, V},  # Ventas: solo propias
+    ASIGNAR: {A, L},
+    SUBIR_DISENO: {A, D},
+    ACEPTAR_DISENO: {A, V},  # si el cliente acepta, la orden pasa sola a producción
+    DETENER: {A, L, V, D, O},
+    REANUDAR: {L},  # solo la líder destraba lo detenido (S3)
+    AVANZAR: {A, L, O},  # Operario: solo su área y lo que tiene asignado
     ADMINISTRAR: {A},
 }
 

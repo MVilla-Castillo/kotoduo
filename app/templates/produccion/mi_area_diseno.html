@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block titulo %}Diseños{% endblock %}
+{% block contenido %}
+<div class="encabezado"><h1>Diseños</h1></div>
+
+{% include "produccion/_disenos_por_subir.html" %}
+
+<section class="tarjeta">
+  <h2>Esperando al cliente <span class="contador">{{ esperando_cliente|length }}</span></h2>
+  {% for o in esperando_cliente %}
+    <p><a href="{{ o.get_absolute_url }}#diseno">{{ o.codigo }}</a> · {{ o.producto }} · Ventas registra la respuesta del cliente</p>
+  {% empty %}
+    <p class="vacio">Ningún diseño espera respuesta del cliente.</p>
+  {% endfor %}
+</section>
+{% endblock %}
