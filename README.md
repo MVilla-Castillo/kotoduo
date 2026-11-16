@@ -12,18 +12,35 @@ Es renderizado en el servidor: Django genera el HTML, así que no hay un fronten
 | `tools/iniciar.ps1` | Lanza el prototipo con un solo comando |
 | `tools/pg.ps1` | Enciende y apaga el PostgreSQL portable de desarrollo |
 
-## Uso diario
+## Uso diario: probar el prototipo en local
 
-Desde la carpeta del proyecto, en PowerShell:
+**Un solo comando.** Abrir una terminal PowerShell (por ejemplo, la de VS Code) en la carpeta `kotoduo` y ejecutar:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\iniciar.ps1
+powershell -ExecutionPolicy Bypass -File .\tools\iniciar.ps1 -Base kotoduo_prueba
 ```
 
-Enciende PostgreSQL si hace falta y lanza el servidor. Abrir http://127.0.0.1:8000; se detiene con `Ctrl + C`.
+Luego abrir **http://127.0.0.1:8000** en el navegador. Para apagarlo: `Ctrl + C` en la terminal.
 
-- Base de la disertación: agregar `-Demo` (usa `kotoduo_demo` en http://127.0.0.1:8001).
-- Otra base: agregar `-Base kotoduo_prueba`.
+No hace falta activar el entorno virtual ni encender la base a mano: el comando enciende PostgreSQL si está apagado, usa el Python de `app\.venv` y lanza el servidor.
+
+| Para qué | Comando (desde la carpeta `kotoduo`) | Dirección |
+|---|---|---|
+| Probar el prototipo | `powershell -ExecutionPolicy Bypass -File .\tools\iniciar.ps1 -Base kotoduo_prueba` | http://127.0.0.1:8000 |
+| Demo de la disertación | `powershell -ExecutionPolicy Bypass -File .\tools\iniciar.ps1 -Demo` | http://127.0.0.1:8001 |
+| Base de desarrollo | `powershell -ExecutionPolicy Bypass -File .\tools\iniciar.ps1` | http://127.0.0.1:8000 |
+
+### Activar el entorno virtual (solo para comandos de Django o pytest)
+
+El comando diario no lo necesita. Si se quiere ejecutar `python manage.py …` o `pytest` directamente:
+
+```powershell
+cd app
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass   # solo si PowerShell bloquea el script
+.\.venv\Scripts\Activate.ps1
+```
+
+La terminal muestra `(.venv)` al inicio de la línea. Desde ahí, por ejemplo: `python manage.py seed_demo` o `python -m pytest`. Para salir: `deactivate`.
 
 Usuarios de prueba (contraseña = `DEMO_PASSWORD` de `app/.env`): `admin` (Administración), `lider` (Líder de producción), `ventas`, `diseno`, `op_produccion` (operario de Producción) y `op_sublimacion` (operario de Sublimación).
 
