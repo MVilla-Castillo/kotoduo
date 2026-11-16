@@ -30,7 +30,7 @@ MATRIZ = {
     EDITAR_ORDEN: {A, L, V},  # Ventas: solo propias
     ASIGNAR: {A, L},
     SUBIR_DISENO: {A, D},
-    ACEPTAR_DISENO: {A, V},  # si el cliente acepta, la orden pasa sola a producción
+    ACEPTAR_DISENO: {A, V},  # si el cliente acepta, el sistema ingresa la orden a producción
     DETENER: {A, L, V, D, O},
     REANUDAR: {L},  # solo la líder destraba lo detenido (S3)
     AVANZAR: {A, L, O},  # Operario: solo su área y lo que tiene asignado

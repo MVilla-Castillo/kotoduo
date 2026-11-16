@@ -1,8 +1,8 @@
 # Kotoduo · Seguimiento de producción
 
-Prototipo funcional del Proyecto Integrado, construido en el Sprint 1 (12 al 16 de noviembre de 2026). Cada orden avanza por las etapas de su tipo de trabajo; cada área ve su tarea actual y la siguiente; cada cambio queda en el historial.
+Prototipo funcional del Proyecto Integrado, construido en el Sprint 1 (12 al 16 de noviembre de 2026). Cada orden sigue la ruta de etapas de su tipo de trabajo, en un flujo único y ordenado; cada área ve su tarea actual y la siguiente; cada cambio queda en el historial.
 
-Flujo (como lo indicó Kotoduo): Ventas registra la orden → Diseño sube la versión → Ventas registra el OK del cliente y la orden pasa sola a producción → la líder de producción asigna cada etapa a un operario de Producción o de Sublimación (y puede marcarla prioritaria) → el operario ve en Mi área lo asignado y lo termina en 2 toques. Cualquier trabajador detiene un trabajo con un comentario y solo la líder o Administración lo reanudan. Los archivos de diseño se guardan en `app/media/disenos/` (no versionado) y solo se descargan con sesión iniciada.
+Flujo (como lo indicó Kotoduo): Ventas registra la orden → Diseño sube la versión → Ventas registra el OK del cliente y el sistema ingresa la orden a producción → la líder de producción asigna cada etapa a un operario de Producción o de Sublimación (y puede marcarla prioritaria) → el operario ve en Mi área lo asignado y lo termina en 2 toques. Cualquier trabajador detiene un trabajo con un comentario y solo la líder o Administración lo reanudan. Los archivos de diseño se guardan en `app/media/disenos/` (no versionado) y solo se descargan con sesión iniciada.
 
 | Carpeta | Contenido |
 |---|---|

@@ -183,8 +183,7 @@ def subir_diseno(orden, usuario, archivo):
 
 @transaction.atomic
 def respuesta_cliente(orden, usuario, aprobado, comentario=""):
-    """Ventas registra si el cliente aceptó el diseño (C5). Si lo aceptó, la orden pasa
-    sola a producción (R-05); si pidió cambios, Diseño sube una versión nueva."""
+    """Ventas registra si el cliente aceptó el diseño (C5). Si lo aceptó, el sistema ingresa la orden a producción (R-05); si pidió cambios, Diseño sube una versión nueva."""
     orden = _bloquear(orden)
     permisos.exigir(usuario, permisos.ACEPTAR_DISENO, orden)
     version = orden.disenos.filter(estado=EstadoDiseno.POR_VALIDAR).first()

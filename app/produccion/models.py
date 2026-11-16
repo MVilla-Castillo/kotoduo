@@ -192,7 +192,7 @@ class VersionDiseno(models.Model):
     El archivo queda en el repositorio documental local (MEDIA_ROOT/disenos) y la
     base guarda sus metadatos: versión, huella SHA-256, estado y responsable.
     Flujo: Diseño sube → Ventas registra la respuesta del cliente (C5, R-05); si la
-    acepta, la orden pasa sola a producción. Un rechazo exige comentario y Diseño
+    acepta, el sistema ingresa la orden a producción. Un rechazo exige comentario y Diseño
     sube una versión nueva.
     """
 

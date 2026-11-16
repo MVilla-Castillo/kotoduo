@@ -42,7 +42,7 @@
     </ol>
 
     {% if orden.estado == "pendiente_liberacion" %}
-      <p class="ayuda">Pasa sola a producción cuando Ventas registre que el cliente aceptó el diseño.</p>
+      <p class="ayuda">Entra a producción cuando Ventas registre que el cliente aceptó el diseño.</p>
     {% endif %}
 
     {% if orden.estado == "en_produccion" and not orden.detenida %}
