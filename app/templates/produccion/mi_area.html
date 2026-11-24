@@ -1,35 +1,37 @@
 {% extends "base.html" %}
 {% block titulo %}Mi área{% endblock %}
 {% block contenido %}
-<div class="encabezado"><h1>Mi área: {{ user.area }}</h1></div>
-
+<h1>Hola, {{ user.first_name|default:user.username }}</h1>
+<p class="ayuda">Área {{ user.area }}. Esta pantalla se actualiza sola.</p>
 <section class="tarjeta destacada">
-  <h2>En curso{% if total_mias %} <span class="contador">{{ total_mias }} asignado{{ total_mias|pluralize }}</span>{% endif %}</h2>
+  <h2>En curso</h2>
   {% if actual %}
-    <p class="codigo-grande"><a href="{{ actual.get_absolute_url }}">{{ actual.codigo }}</a> · {{ actual.etapa_actual.nombre }}
-      {% if actual.prioritaria %}<span class="chip chip-prioritaria">Prioritaria</span>{% endif %}</p>
-    {% include "produccion/_ficha.html" with o=actual %}
-    <p class="sigue">Después va a: {% if actual.sigue %}<strong>{{ actual.sigue.nombre }} ({{ actual.sigue.area }})</strong>{% else %}<strong>Terminada</strong>{% endif %}</p>
+    <p class="grande"><a href="{{ actual.get_absolute_url }}">{{ actual.codigo }}</a> · {{ actual.etapa_actual.nombre }}
+      {% if actual.prioritaria %}<span class="chip chip-azul">Prioritaria</span>{% endif %}</p>
+    <p>Después va a: <strong>{{ actual.etapa_actual.siguiente|default:"Terminada" }}</strong></p>
     {% if actual.detenida %}
       <p class="aviso">Detenida: {{ actual.motivo_detencion }}. Espera a que la líder de producción la reanude.</p>
     {% else %}
-      <details class="confirmar">
-        <summary class="btn btn-primario btn-bloque">Terminar etapa</summary>
-        <form method="post" action="{% url 'orden_avanzar' actual.codigo %}">
-          {% csrf_token %}
-          <input type="hidden" name="etapa_esperada" value="{{ actual.etapa_actual_id }}">
-          <input type="hidden" name="next" value="{% url 'mi_area' %}">
-          <button class="btn btn-exito btn-bloque" type="submit">Confirmar: terminé {{ actual.etapa_actual.nombre }}</button>
-        </form>
-      </details>
-      {% url 'mi_area' as volver %}{% include "produccion/_detener.html" with o=actual next=volver %}
+      {% include "produccion/_terminar.html" with o=actual volver="mi_area" %}
+      {% include "produccion/_detener.html" with o=actual volver="mi_area" %}
     {% endif %}
+    <h3>Ficha</h3>
+    {% include "produccion/_ficha.html" with o=actual %}
   {% else %}
     <p class="vacio">No tienes trabajos asignados. La líder de producción te asignará el siguiente.</p>
   {% endif %}
 </section>
-
-<div hx-get="{% url 'mi_area_siguiente' %}?actual={{ actual.pk|default:'' }}" hx-trigger="every 5s" hx-swap="innerHTML">
-  {% include "produccion/_mi_area_siguiente.html" %}
+<div id="siguientes" hx-get="{% url 'mi_area' %}?actual={{ actual.codigo|default:'' }}" hx-trigger="every 5s" hx-select="#siguientes > *">
+  {% if cambio %}<p class="aviso"><a href="{% url 'mi_area' %}">La líder cambió tus asignaciones. Toca aquí para actualizar.</a></p>{% endif %}
+  <section class="tarjeta">
+    <h2>Después te toca ({{ siguientes|length }})</h2>
+    {% for o in siguientes %}
+      <a class="fila" href="{{ o.get_absolute_url }}"><strong>{{ o.codigo }}</strong> {{ o.etapa_actual.nombre }}
+        {% if o.prioritaria %}<span class="chip chip-azul">Prioritaria</span>{% endif %}</a>
+      {% if forloop.first %}{% include "produccion/_ficha.html" %}{% endif %}
+    {% empty %}
+      <p class="vacio">No tienes otro trabajo asignado.</p>
+    {% endfor %}
+  </section>
 </div>
 {% endblock %}

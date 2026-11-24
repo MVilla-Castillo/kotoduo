@@ -1,38 +1,42 @@
 from django import forms
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 from django.utils import timezone
 
 from .models import Orden, TipoTrabajo
 
-MAX_LINEAS_FICHA, MAX_DATO, MAX_VALOR = 20, 40, 200
+MAX_LINEAS = 20
+MAX_DATO = 40
+MAX_VALOR = 200
 
 
-def interpretar_ficha(texto):
-    """Convierte líneas "dato: valor" en un dict (ficha semiestructurada, SEG-06)."""
+def leer_ficha(texto):
     lineas = [linea.strip() for linea in (texto or "").splitlines() if linea.strip()]
-    if len(lineas) > MAX_LINEAS_FICHA:
-        raise ValidationError(f"Máximo {MAX_LINEAS_FICHA} líneas en la ficha.")
+    if len(lineas) > MAX_LINEAS:
+        raise ValidationError(f"Máximo {MAX_LINEAS} líneas en la ficha.")
     ficha = {}
-    for n, linea in enumerate(lineas, 1):
-        dato, sep, valor = linea.partition(":")
+    for numero, linea in enumerate(lineas, 1):
+        dato, separador, valor = linea.partition(":")
         dato, valor = dato.strip(), valor.strip()
-        if not sep or not dato or not valor:
-            raise ValidationError(f"Línea {n}: use el formato «dato: valor».")
+        if not separador or not dato or not valor:
+            raise ValidationError(f"Línea {numero}: use el formato «dato: valor».")
         if len(dato) > MAX_DATO or len(valor) > MAX_VALOR:
-            raise ValidationError(f"Línea {n}: dato hasta {MAX_DATO} y valor hasta {MAX_VALOR} caracteres.")
+            raise ValidationError(f"Línea {numero}: dato hasta {MAX_DATO} y valor hasta {MAX_VALOR} caracteres.")
         if dato in ficha:
-            raise ValidationError(f"Línea {n}: el dato «{dato}» está repetido.")
+            raise ValidationError(f"Línea {numero}: el dato «{dato}» está repetido.")
         ficha[dato] = valor
     return ficha
 
 
-class OrdenForm(forms.ModelForm):
-    """Ficha de producción (HU01). Sin precios ni contactos por diseño (HU01 CA3)."""
+def escribir_ficha(ficha):
+    return "\n".join(f"{dato}: {valor}" for dato, valor in ficha.items())
 
+
+class OrdenForm(forms.ModelForm):
     ficha_texto = forms.CharField(
         label="Ficha (tallas, medidas, colores…)",
         required=False,
-        widget=forms.Textarea(attrs={"rows": 5, "placeholder": "Tallas: S 10, M 20, L 15\nColor: Azul marino"}),
+        widget=forms.Textarea(attrs={"rows": 5, "placeholder": "Tallas: S 10, M 20\nColor: Azul marino"}),
         help_text="Una línea por dato, con el formato «dato: valor».",
     )
 
@@ -46,19 +50,24 @@ class OrdenForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["tipo"].queryset = TipoTrabajo.objects.filter(activo=True)
-        self.fields["tipo"].empty_label = "Elige el tipo de trabajo"
+        activos_o_el_actual = Q(activo=True) | Q(pk=self.instance.tipo_id)
+        self.fields["tipo"].queryset = TipoTrabajo.objects.filter(activos_o_el_actual)
+        self.fields["tipo"].empty_label = "Elija un tipo de trabajo"
+        if self.instance.pk:
+            self.initial["ficha_texto"] = escribir_ficha(self.instance.ficha)
+            if self.instance.estado != Orden.Estado.ESPERANDO_DISENO:
+                self.fields["tipo"].disabled = True
 
     def clean_fecha_entrega(self):
         fecha = self.cleaned_data["fecha_entrega"]
-        if fecha < timezone.localdate():
+        if fecha < timezone.localdate() and fecha != self.instance.fecha_entrega:
             raise ValidationError("La fecha de entrega no puede ser anterior a hoy.")
         return fecha
 
     def clean_ficha_texto(self):
-        return interpretar_ficha(self.cleaned_data.get("ficha_texto"))
+        return leer_ficha(self.cleaned_data["ficha_texto"])
 
     def datos(self):
-        d = {campo: self.cleaned_data[campo] for campo in self.Meta.fields}
-        d["ficha"] = self.cleaned_data["ficha_texto"]
-        return d
+        datos = {campo: self.cleaned_data[campo] for campo in self.Meta.fields}
+        datos["ficha"] = self.cleaned_data["ficha_texto"]
+        return datos

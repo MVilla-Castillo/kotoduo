@@ -1,18 +1,19 @@
 {% extends "base.html" %}
 {% block titulo %}Inicio de sesión{% endblock %}
 {% block contenido %}
-<section class="tarjeta login">
+<section class="tarjeta angosta">
   <h1>Kotoduo · Producción</h1>
-  <p class="ayuda">Ingrese con su usuario personal.</p>
+  <p class="ayuda">Ingrese con el usuario que le dio Administración.</p>
   <form method="post" novalidate>
     {% csrf_token %}
-    {% if form.non_field_errors %}<p class="error" role="alert">Usuario o contraseña incorrectos.</p>{% endif %}
+    {% if form.errors %}<p class="error" role="alert">Usuario o contraseña incorrectos.</p>{% endif %}
     <label for="id_username">Usuario</label>
-    <input id="id_username" name="username" type="text" autocomplete="username" required autofocus value="{{ form.username.value|default:'' }}">
+    <input id="id_username" name="username" autocomplete="username" required autofocus value="{{ form.username.value|default:'' }}">
     <label for="id_password">Contraseña</label>
     <input id="id_password" name="password" type="password" autocomplete="current-password" required>
     <input type="hidden" name="next" value="{{ next }}">
-    <button class="btn btn-primario btn-bloque" type="submit">Ingresar</button>
+    <button class="btn btn-principal btn-bloque" type="submit">Ingresar</button>
   </form>
+  <p class="ayuda">¿Olvidó su contraseña? Pida a Administración que la cambie.</p>
 </section>
 {% endblock %}

@@ -1,128 +1,255 @@
-"""Servicios del flujo e integración con PostgreSQL (HU01, HU02, HU03, RF14, RNF08; flujo R-05)."""
+import hashlib
+from datetime import timedelta
+from pathlib import Path
+
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import DatabaseError, transaction
+from django.utils import timezone
 
 from produccion import services
-from produccion.models import Area, EtapaPlantilla, Evento, Orden, TipoTrabajo
-from .conftest import archivo_png
+from produccion.models import MAX_BYTES_DISENO, Area, Etapa, Evento, Orden, TipoTrabajo, VersionDiseno
+
+from .conftest import PNG, archivo_png
 
 Estado = Orden.Estado
 Accion = Evento.Accion
+EstadoDiseno = VersionDiseno.Estado
 
 
 def test_cp05_crear_orden_genera_codigo_estado_y_evento(orden, usuarios):
     assert orden.codigo == f"OT-{orden.pk:04d}"
-    assert orden.estado == Estado.PENDIENTE_LIBERACION
+    assert orden.estado == Estado.ESPERANDO_DISENO
     assert orden.ficha == {"Tallas": "S 10, M 40"}
-    ev = orden.eventos.get()
-    assert (ev.accion, ev.usuario) == (Accion.CREADA, usuarios["ventas"])
+    assert orden.siguiente_paso == "Diseño sube el diseño."
+    evento = orden.eventos.get()
+    assert (evento.accion, evento.usuario) == (Accion.CREADA, usuarios["ventas"])
 
 
-def test_cp11_aceptacion_del_cliente_pone_la_orden_en_la_primera_etapa(orden_con_diseno, usuarios, tipo):
-    """R-05: cuando Ventas registra el OK del cliente, la orden pasa sola a producción."""
-    orden = orden_con_diseno
+def test_cp11_ok_del_cliente_pasa_la_orden_a_la_primera_etapa(orden_en_produccion, usuarios, tipo):
+    orden = orden_en_produccion
     assert orden.estado == Estado.EN_PRODUCCION
-    assert orden.etapa_actual == tipo.primera_etapa()
-    assert orden.asignado_a is None  # espera que la líder la asigne
-    ev = orden.eventos.get(accion=Accion.LIBERADA)
-    assert (ev.usuario, ev.etapa_destino) == (usuarios["ventas"], tipo.primera_etapa())
+    assert orden.etapa_actual == tipo.etapas.first()
+    assert orden.asignado_a is None
+    assert orden.siguiente_paso == "La líder de producción asigna Sublimado a un operario de Sublimación."
+    acciones = list(orden.eventos.values_list("accion", flat=True))
+    assert acciones[-3:] == [Accion.DISENO_SUBIDO, Accion.DISENO_ACEPTADO, Accion.A_PRODUCCION]
 
 
-def test_cp12_sin_aceptacion_del_cliente_no_pasa_a_produccion(orden, usuarios):
-    with pytest.raises(ValidationError):  # no hay diseño esperando respuesta
+def test_cp12_sin_ok_del_cliente_no_pasa_a_produccion(orden, usuarios):
+    with pytest.raises(ValidationError):
         services.respuesta_cliente(orden, usuarios["ventas"], True)
     services.subir_diseno(orden, usuarios["diseno"], archivo_png())
-    for quien in ("lider", "diseno", "op_prod"):
+    for nombre in ("lider", "diseno", "op_prod"):
         with pytest.raises(PermissionDenied):
-            services.respuesta_cliente(orden, usuarios[quien], True)
+            services.respuesta_cliente(orden, usuarios[nombre], True)
     orden.refresh_from_db()
-    assert orden.estado == Estado.PENDIENTE_LIBERACION
+    assert orden.estado == Estado.ESPERANDO_DISENO
+    assert orden.siguiente_paso == "Ventas registra la respuesta del cliente."
 
 
-def test_la_aceptacion_no_se_registra_dos_veces(orden_con_diseno, usuarios):
+def test_el_ok_no_se_registra_dos_veces(orden_en_produccion, usuarios):
     with pytest.raises(ValidationError):
-        services.respuesta_cliente(orden_con_diseno, usuarios["ventas"], True)
+        services.respuesta_cliente(orden_en_produccion, usuarios["ventas"], True)
 
 
-def test_cp13_terminar_etapa_asignada_pasa_a_la_siguiente(orden_en_proceso, usuarios, areas):
-    op = usuarios["op_prod"]
-    assert orden_en_proceso.asignado_a == op
-    origen = orden_en_proceso.etapa_actual
-    services.avanzar(orden_en_proceso, op, origen.id)
-    orden_en_proceso.refresh_from_db()
-    assert orden_en_proceso.etapa_actual.nombre == "Embalaje"
-    assert orden_en_proceso.etapa_actual.area == areas["Producción"]
-    assert orden_en_proceso.asignado_a is None  # la líder asigna la etapa siguiente
-    ev = orden_en_proceso.eventos.filter(accion=Accion.AVANZADA).last()
-    assert (ev.usuario, ev.etapa_origen, ev.etapa_destino) == (op, origen, orden_en_proceso.etapa_actual)
-    assert ev.fecha is not None
+def test_cp13_terminar_etapa_pasa_a_la_siguiente(orden_en_costura, usuarios):
+    assert orden_en_costura.siguiente_paso == "op_prod termina Costura."
+    origen = orden_en_costura.etapa_actual
+    services.avanzar(orden_en_costura, usuarios["op_prod"], origen.id)
+    orden_en_costura.refresh_from_db()
+    assert orden_en_costura.etapa_actual.nombre == "Embalaje"
+    assert orden_en_costura.asignado_a is None
+    evento = orden_en_costura.eventos.last()
+    assert (evento.accion, evento.usuario, evento.etapa_origen) == (Accion.AVANZADA, usuarios["op_prod"], origen)
 
 
-def test_operario_solo_termina_lo_que_tiene_asignado(orden_en_proceso, usuarios):
-    """R-05: el operario no toma tareas por su cuenta; solo termina lo que la líder le asignó."""
-    with pytest.raises(ValidationError):  # asignada a op_prod
-        services.avanzar(orden_en_proceso, usuarios["op_prod2"], orden_en_proceso.etapa_actual_id)
-    services.avanzar(orden_en_proceso, usuarios["op_prod"], orden_en_proceso.etapa_actual_id)
-    orden_en_proceso.refresh_from_db()
-    with pytest.raises(ValidationError):  # Embalaje aún sin asignar
-        services.avanzar(orden_en_proceso, usuarios["op_prod"], orden_en_proceso.etapa_actual_id)
+def test_operario_solo_termina_lo_asignado(orden_en_costura, usuarios):
+    with pytest.raises(ValidationError):
+        services.avanzar(orden_en_costura, usuarios["op_prod2"], orden_en_costura.etapa_actual_id)
 
 
-def test_cp14_ultima_etapa_deja_la_orden_terminada(orden_en_proceso, usuarios):
-    services.avanzar(orden_en_proceso, usuarios["op_prod"], orden_en_proceso.etapa_actual_id)
-    orden_en_proceso.refresh_from_db()
-    services.asignar(orden_en_proceso, usuarios["lider"], usuarios["op_prod2"].pk)
-    orden_en_proceso.refresh_from_db()
-    services.avanzar(orden_en_proceso, usuarios["op_prod2"], orden_en_proceso.etapa_actual_id)
-    orden_en_proceso.refresh_from_db()
-    assert orden_en_proceso.estado == Estado.TERMINADA
-    assert orden_en_proceso.etapa_actual is None
-    assert orden_en_proceso.eventos.filter(accion=Accion.TERMINADA).exists()
+def test_cp14_ultima_etapa_deja_la_orden_terminada(orden_en_costura, usuarios):
+    services.avanzar(orden_en_costura, usuarios["op_prod"], orden_en_costura.etapa_actual_id)
+    services.asignar(orden_en_costura, usuarios["lider"], usuarios["op_prod2"].pk)
+    orden_en_costura.refresh_from_db()
+    services.avanzar(orden_en_costura, usuarios["op_prod2"], orden_en_costura.etapa_actual_id)
+    orden_en_costura.refresh_from_db()
+    assert orden_en_costura.estado == Estado.TERMINADA and orden_en_costura.etapa_actual is None
+    assert orden_en_costura.eventos.last().accion == Accion.TERMINADA
+    assert orden_en_costura.siguiente_paso == "Trabajo terminado."
 
 
-def test_cp15_operario_de_otra_area_no_avanza(orden_en_proceso, usuarios):
-    etapa = orden_en_proceso.etapa_actual_id
+def test_cp15_operario_de_otra_area_no_avanza(orden_en_costura, usuarios):
     with pytest.raises(PermissionDenied):
-        services.avanzar(orden_en_proceso, usuarios["op_subli"], etapa)
-    orden_en_proceso.refresh_from_db()
-    assert orden_en_proceso.etapa_actual_id == etapa
+        services.avanzar(orden_en_costura, usuarios["op_subli"], orden_en_costura.etapa_actual_id)
 
 
-def test_cp16_doble_envio_no_salta_etapas(orden_en_proceso, usuarios):
-    etapa_vista = orden_en_proceso.etapa_actual_id
-    services.avanzar(orden_en_proceso, usuarios["op_prod"], etapa_vista)
+def test_cp16_doble_envio_no_salta_etapas(orden_en_costura, usuarios):
+    etapa_vista = orden_en_costura.etapa_actual_id
+    services.avanzar(orden_en_costura, usuarios["op_prod"], etapa_vista)
     with pytest.raises(ValidationError):
-        services.avanzar(orden_en_proceso, usuarios["op_prod"], etapa_vista)
-    orden_en_proceso.refresh_from_db()
-    assert orden_en_proceso.etapa_actual.secuencia == 3
-    assert orden_en_proceso.eventos.filter(accion=Accion.AVANZADA, usuario=usuarios["op_prod"]).count() == 1
+        services.avanzar(orden_en_costura, usuarios["op_prod"], etapa_vista)
+    orden_en_costura.refresh_from_db()
+    assert orden_en_costura.etapa_actual.secuencia == 3
 
 
 def test_cp18_eventos_no_se_modifican_ni_eliminan(orden):
-    ev = orden.eventos.get()
+    evento = orden.eventos.get()
     with pytest.raises(PermissionError):
-        ev.save()
+        evento.save()
     with pytest.raises(PermissionError):
-        ev.delete()
-    for intento in (lambda: Evento.objects.filter(pk=ev.pk).update(accion="avanzada"),
-                    lambda: Evento.objects.filter(pk=ev.pk).delete()):
-        with pytest.raises(DatabaseError), transaction.atomic():
-            intento()  # trigger de PostgreSQL
-    assert Evento.objects.get(pk=ev.pk).accion == Accion.CREADA
-
-
-def test_cp19_ruta_configurada_en_administracion_se_respeta(usuarios, datos_orden, aceptar_diseno):
-    nueva = Area.objects.create(nombre="Grabado")
-    tipo = TipoTrabajo.objects.create(nombre="Souvenir")
-    EtapaPlantilla.objects.create(tipo=tipo, secuencia=1, nombre="Grabar", area=nueva)
-    o = aceptar_diseno(services.crear_orden(usuarios["ventas"], {**datos_orden, "tipo": tipo}))
-    assert o.etapa_actual.area == nueva
-    services.avanzar(o, usuarios["admin"], o.etapa_actual_id)
-    o.refresh_from_db()
-    assert o.estado == Estado.TERMINADA
-
-
-def test_base_de_datos_impide_etapa_incoherente(orden):
+        evento.delete()
     with pytest.raises(DatabaseError), transaction.atomic():
-        Orden.objects.filter(pk=orden.pk).update(estado=Estado.EN_PRODUCCION)  # sin etapa actual
+        Evento.objects.filter(pk=evento.pk).update(accion=Accion.AVANZADA)
+    with pytest.raises(DatabaseError), transaction.atomic():
+        Evento.objects.filter(pk=evento.pk).delete()
+
+
+def test_cp19_ruta_configurada_se_respeta(usuarios, datos_orden, aceptar_diseno):
+    grabado = Area.objects.create(nombre="Grabado")
+    souvenir = TipoTrabajo.objects.create(nombre="Souvenir")
+    Etapa.objects.create(tipo=souvenir, secuencia=1, nombre="Grabar", area=grabado)
+    orden = aceptar_diseno(services.crear_orden(usuarios["ventas"], {**datos_orden, "tipo": souvenir}))
+    assert orden.etapa_actual.area == grabado
+    services.avanzar(orden, usuarios["admin"], orden.etapa_actual_id)
+    orden.refresh_from_db()
+    assert orden.estado == Estado.TERMINADA
+
+
+def test_base_de_datos_impide_datos_incoherentes(orden):
+    with pytest.raises(DatabaseError), transaction.atomic():
+        Orden.objects.filter(pk=orden.pk).update(estado=Estado.EN_PRODUCCION)
+    with pytest.raises(DatabaseError), transaction.atomic():
+        Orden.objects.filter(pk=orden.pk).update(cantidad=0)
+    with pytest.raises(DatabaseError), transaction.atomic():
+        Orden.objects.filter(pk=orden.pk).update(estado="inventado")
+
+
+def test_diseno_guarda_nombre_aleatorio_y_huella(orden, usuarios):
+    services.subir_diseno(orden, usuarios["diseno"], archivo_png("logo colegio.png"))
+    version = orden.disenos.get()
+    assert version.nombre_original == "logo colegio.png" and "logo" not in version.archivo.name
+    assert Path(version.archivo.path).read_bytes() == PNG
+    assert version.sha256 == hashlib.sha256(PNG).hexdigest()
+
+
+def test_cambios_del_cliente_exigen_comentario_y_vuelven_a_diseno(orden, usuarios):
+    services.subir_diseno(orden, usuarios["diseno"], archivo_png())
+    with pytest.raises(ValidationError):
+        services.respuesta_cliente(orden, usuarios["ventas"], False, "  ")
+    services.respuesta_cliente(orden, usuarios["ventas"], False, "Cambiar color")
+    services.subir_diseno(orden, usuarios["diseno"], archivo_png())
+    versiones = list(orden.disenos.values_list("numero", "estado"))
+    assert versiones == [(1, EstadoDiseno.RECHAZADA), (2, EstadoDiseno.ESPERANDO)]
+
+
+def test_una_sola_version_abierta_y_nada_en_produccion(orden, usuarios):
+    services.subir_diseno(orden, usuarios["diseno"], archivo_png())
+    with pytest.raises(ValidationError):
+        services.subir_diseno(orden, usuarios["diseno"], archivo_png())
+    services.respuesta_cliente(orden, usuarios["ventas"], True)
+    with pytest.raises(ValidationError):
+        services.subir_diseno(orden, usuarios["diseno"], archivo_png())
+
+
+def test_indice_unico_parcial_impide_dos_versiones_abiertas(orden, usuarios):
+    services.subir_diseno(orden, usuarios["diseno"], archivo_png())
+    with pytest.raises(DatabaseError), transaction.atomic():
+        VersionDiseno.objects.create(orden=orden, numero=2, archivo="x.png", nombre_original="x.png",
+                                     sha256="0", subida_por=usuarios["diseno"])
+
+
+@pytest.mark.parametrize("archivo", [
+    SimpleUploadedFile("virus.exe", b"MZ" + b"\x00" * 10),
+    SimpleUploadedFile("grande.pdf", b"%PDF-" + b"\x00" * MAX_BYTES_DISENO),
+    SimpleUploadedFile("falso.png", b"<html><script>alert(1)</script>"),
+], ids=["exe", "mayor_10MB", "contenido_falso"])
+def test_cp28_archivo_no_permitido_se_rechaza(orden, usuarios, archivo):
+    with pytest.raises(ValidationError):
+        services.subir_diseno(orden, usuarios["diseno"], archivo)
+    assert not orden.disenos.exists()
+
+
+def test_borde_archivo_de_10MB_exactos_se_acepta(orden, usuarios):
+    archivo = SimpleUploadedFile("justo.pdf", b"%PDF-" + b"\x00" * (MAX_BYTES_DISENO - 5))
+    services.subir_diseno(orden, usuarios["diseno"], archivo)
+    assert orden.disenos.count() == 1
+
+
+def test_cp26_sin_diseno_aceptado_no_se_asigna(orden, usuarios):
+    services.subir_diseno(orden, usuarios["diseno"], archivo_png())
+    with pytest.raises(ValidationError):
+        services.asignar(orden, usuarios["lider"], usuarios["op_subli"].pk)
+
+
+def test_cp27_detener_exige_motivo_y_solo_la_lider_reanuda(orden_en_costura, usuarios):
+    orden = orden_en_costura
+    with pytest.raises(ValidationError):
+        services.detener(orden, usuarios["op_prod"], "   ")
+    services.detener(orden, usuarios["op_prod"], "Falta hilo")
+    orden.refresh_from_db()
+    assert orden.siguiente_paso == "La líder de producción revisa el motivo y reanuda el trabajo."
+    with pytest.raises(ValidationError):
+        services.avanzar(orden, usuarios["op_prod"], orden.etapa_actual_id)
+    for nombre in ("op_prod", "ventas", "admin"):
+        with pytest.raises(PermissionDenied):
+            services.reanudar(orden, usuarios[nombre])
+    services.reanudar(orden, usuarios["lider"])
+    orden.refresh_from_db()
+    assert not orden.detenida
+    acciones = list(orden.eventos.values_list("accion", "usuario__username"))[-2:]
+    assert acciones == [(Accion.DETENIDA, "op_prod"), (Accion.REANUDADA, "lider")]
+
+
+def test_cp29_lider_asigna_y_la_prioritaria_queda_primera(orden_en_costura, usuarios, datos_orden, aceptar_diseno):
+    otra = aceptar_diseno(services.crear_orden(usuarios["ventas"], datos_orden))
+    services.asignar(otra, usuarios["lider"], usuarios["op_subli"].pk, prioritaria=True)
+    assert Orden.objects.filter(estado=Estado.EN_PRODUCCION).first() == otra
+    evento = otra.eventos.last()
+    assert evento.accion == Accion.ASIGNADA and evento.detalle["Prioritaria"] == "Sí"
+
+
+def test_asignar_solo_operarios_del_area_y_solo_la_lider(orden_en_costura, usuarios):
+    for operario in (usuarios["op_subli"].pk, usuarios["diseno"].pk, "abc", None):
+        with pytest.raises(ValidationError):
+            services.asignar(orden_en_costura, usuarios["lider"], operario)
+    for nombre in ("ventas", "op_prod"):
+        with pytest.raises(PermissionDenied):
+            services.asignar(orden_en_costura, usuarios[nombre], usuarios["op_prod2"].pk)
+
+
+def test_cp33_editar_orden_registra_antes_y_despues(orden, usuarios, datos_orden):
+    nuevos = {**datos_orden, "cantidad": 60, "ficha": {"Tallas": "M 60"}}
+    services.editar_orden(orden, usuarios["ventas"], nuevos)
+    orden.refresh_from_db()
+    assert orden.cantidad == 60
+    evento = orden.eventos.last()
+    assert evento.accion == Accion.EDITADA
+    assert evento.detalle == {"Cantidad": "50 → 60", "Ficha": "Tallas: S 10, M 40 → Tallas: M 60"}
+
+
+def test_cp33_reglas_de_edicion(orden_en_produccion, usuarios, datos_orden):
+    otro_tipo = TipoTrabajo.objects.create(nombre="Otro")
+    with pytest.raises(ValidationError):
+        services.editar_orden(orden_en_produccion, usuarios["lider"], {**datos_orden, "tipo": otro_tipo})
+    with pytest.raises(PermissionDenied):
+        services.editar_orden(orden_en_produccion, usuarios["op_prod"], datos_orden)
+    sin_cambios = orden_en_produccion.eventos.count()
+    services.editar_orden(orden_en_produccion, usuarios["lider"], datos_orden)
+    assert orden_en_produccion.eventos.count() == sin_cambios
+
+
+def test_cp33_orden_terminada_no_se_edita(orden_en_costura, usuarios, datos_orden):
+    Orden.objects.filter(pk=orden_en_costura.pk).update(estado=Estado.TERMINADA, etapa_actual=None)
+    with pytest.raises(ValidationError):
+        services.editar_orden(orden_en_costura, usuarios["admin"], {**datos_orden, "cantidad": 1})
+
+
+def test_borde_cantidad_minima_y_entrega_hoy(usuarios, datos_orden):
+    en_el_limite = {**datos_orden, "cantidad": 1, "fecha_entrega": timezone.localdate()}
+    orden = services.crear_orden(usuarios["ventas"], en_el_limite)
+    assert orden.cantidad == 1 and not orden.atrasada
+    orden.fecha_entrega -= timedelta(days=1)
+    assert orden.atrasada

@@ -1,14 +1,21 @@
 {% extends "base.html" %}
 {% block titulo %}Diseños{% endblock %}
 {% block contenido %}
-<div class="encabezado"><h1>Diseños</h1></div>
-
-{% include "produccion/_disenos_por_subir.html" %}
-
+<h1>Diseños</h1>
 <section class="tarjeta">
-  <h2>Esperando al cliente <span class="contador">{{ esperando_cliente|length }}</span></h2>
+  <h2>Por subir ({{ por_subir|length }})</h2>
+  {% for o in por_subir %}
+    <a class="fila" href="{{ o.get_absolute_url }}#diseno"><strong>{{ o.codigo }}</strong> {{ o.producto }}
+      <span class="ayuda">Entrega {{ o.fecha_entrega|date:"d-m-Y" }}</span>
+      {% with d=o.diseno_actual %}{% if d %}<span class="ayuda">Versión {{ d.numero }} rechazada: {{ d.comentario }}</span>{% endif %}{% endwith %}</a>
+  {% empty %}
+    <p class="vacio">No hay órdenes esperando diseño.</p>
+  {% endfor %}
+</section>
+<section class="tarjeta">
+  <h2>Esperando al cliente ({{ esperando_cliente|length }})</h2>
   {% for o in esperando_cliente %}
-    <p><a href="{{ o.get_absolute_url }}#diseno">{{ o.codigo }}</a> · {{ o.producto }} · Ventas registra la respuesta del cliente</p>
+    <a class="fila" href="{{ o.get_absolute_url }}#diseno"><strong>{{ o.codigo }}</strong> {{ o.producto }}</a>
   {% empty %}
     <p class="vacio">Ningún diseño espera respuesta del cliente.</p>
   {% endfor %}
