@@ -4,31 +4,31 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block titulo %}Producción{% endblock %} · Kotoduo</title>
-  <meta name="htmx-config" content='{"includeIndicatorStyles": false}'>{# sin estilos en línea: lo exige el CSP #}
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false}'>
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
   <script src="{% static 'js/htmx.min.js' %}" defer></script>
 </head>
 <body>
   {% if user.is_authenticated %}
   <header class="barra">
-    <a class="marca" href="{% url 'inicio' %}">Kotoduo<span class="marca-sub"> · Producción</span></a>
+    <a class="marca" href="{% url 'inicio' %}">Kotoduo</a>
+    {% with pantalla=request.resolver_match.url_name %}
     <nav class="menu">
-      {% if user.area_id and user.rol == 'operario' %}<a href="{% url 'mi_area' %}">Mi área</a>{% endif %}
-      {% if user.rol == 'diseno' %}<a href="{% url 'mi_area' %}">Diseños</a>{% endif %}
-      <a href="{% url 'tablero' %}">Tablero</a>
-      {% puede user "crear_orden" as puede_crear %}{% if puede_crear %}<a href="{% url 'orden_nueva' %}">Nueva orden</a>{% endif %}
-      {% puede user "administrar" as es_admin %}{% if es_admin %}<a href="{% url 'admin:index' %}">Administración</a>{% endif %}
+      {% if user.rol == "operario" %}<a href="{% url 'mi_area' %}"{% if pantalla == "mi_area" %} aria-current="page"{% endif %}>Mi área</a>{% endif %}
+      {% if user.rol == "diseno" %}<a href="{% url 'mi_area' %}"{% if pantalla == "mi_area" %} aria-current="page"{% endif %}>Diseños</a>{% endif %}
+      <a href="{% url 'tablero' %}"{% if pantalla == "tablero" %} aria-current="page"{% endif %}>Tablero</a>
+      {% puede user "crear_orden" as puede_crear %}
+      {% if puede_crear %}<a href="{% url 'orden_nueva' %}"{% if pantalla == "orden_nueva" %} aria-current="page"{% endif %}>Nueva orden</a>{% endif %}
+      {% puede user "administrar" as puede_administrar %}
+      {% if puede_administrar %}<a href="{% url 'panel' %}"{% if pantalla == "panel" %} aria-current="page"{% endif %}>Administración</a>{% endif %}
     </nav>
-    <div class="usuario">
-      <span class="quien-soy">{{ user.rotulo }}</span>
-      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="btn btn-enlace" type="submit">Salir</button></form>
-    </div>
+    {% endwith %}
+    <span class="quien">{{ user }} · {{ user.get_rol_display }}</span>
+    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="btn btn-claro" type="submit">Salir</button></form>
   </header>
   {% endif %}
   <main class="contenido">
-    {% if messages %}
-      <ul class="mensajes">{% for m in messages %}<li class="mensaje {{ m.tags }}" role="status">{{ m }}</li>{% endfor %}</ul>
-    {% endif %}
+    {% for m in messages %}<p class="mensaje {{ m.tags }}" role="status">{{ m }}</p>{% endfor %}
     {% block contenido %}{% endblock %}
   </main>
 </body>

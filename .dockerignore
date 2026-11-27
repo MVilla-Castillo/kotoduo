@@ -1,0 +1,13 @@
+app/.venv
+app/.env
+app/media
+app/logs
+app/staticfiles
+**/__pycache__
+.git
+ev.1
+ev.2
+ev.3
+entrega
+docs
+tools

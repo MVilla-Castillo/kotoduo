@@ -1,0 +1,8 @@
+<details class="confirmar">
+  <summary class="btn btn-principal btn-bloque">Terminar etapa</summary>
+  <form method="post" action="{% url 'orden_avanzar' o.codigo %}">{% csrf_token %}
+    <input type="hidden" name="etapa" value="{{ o.etapa_actual_id }}">
+    <input type="hidden" name="volver" value="{{ volver }}">
+    <button class="btn btn-exito btn-bloque" type="submit">Confirmar: terminé {{ o.etapa_actual.nombre }}</button>
+  </form>
+</details>

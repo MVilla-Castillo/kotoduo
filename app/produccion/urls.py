@@ -5,11 +5,10 @@ from . import views
 urlpatterns = [
     path("", views.inicio, name="inicio"),
     path("tablero/", views.tablero, name="tablero"),
-    path("tablero/parcial/", views.tablero_parcial, name="tablero_parcial"),
     path("mi-area/", views.mi_area, name="mi_area"),
-    path("mi-area/siguiente/", views.mi_area_siguiente, name="mi_area_siguiente"),
     path("ordenes/nueva/", views.orden_nueva, name="orden_nueva"),
     path("ordenes/<str:codigo>/", views.orden_detalle, name="orden_detalle"),
+    path("ordenes/<str:codigo>/editar/", views.orden_editar, name="orden_editar"),
     path("ordenes/<str:codigo>/avanzar/", views.orden_avanzar, name="orden_avanzar"),
     path("ordenes/<str:codigo>/asignar/", views.orden_asignar, name="orden_asignar"),
     path("ordenes/<str:codigo>/detener/", views.orden_detener, name="orden_detener"),

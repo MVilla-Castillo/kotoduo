@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block titulo %}Cuenta bloqueada{% endblock %}
+{% block contenido %}
+<section class="tarjeta angosta">
+  <h1>Cuenta bloqueada por 15 minutos</h1>
+  <p>Hubo 5 intentos fallidos de inicio de sesión. Espere 15 minutos o pida a Administración que la desbloquee.</p>
+  <a class="btn" href="{% url 'login' %}">Volver</a>
+</section>
+{% endblock %}

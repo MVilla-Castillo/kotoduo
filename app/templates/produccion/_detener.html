@@ -1,7 +1,7 @@
 <details class="confirmar">
-  <summary class="btn btn-secundario btn-bloque">Detener trabajo</summary>
+  <summary class="btn btn-alerta btn-bloque">Detener trabajo</summary>
   <form method="post" action="{% url 'orden_detener' o.codigo %}">{% csrf_token %}
-    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+    <input type="hidden" name="volver" value="{{ volver }}">
     <label for="motivo-{{ o.pk }}">¿Por qué se detiene? *</label>
     <textarea id="motivo-{{ o.pk }}" name="motivo" rows="3" maxlength="500" required></textarea>
     <button class="btn btn-peligro btn-bloque" type="submit">Detener {{ o.codigo }}</button>

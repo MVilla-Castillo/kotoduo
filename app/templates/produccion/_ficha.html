@@ -3,10 +3,10 @@
   <dt>Técnica</dt><dd>{{ o.tecnica }}</dd>
   {% for dato, valor in o.ficha.items %}<dt>{{ dato }}</dt><dd>{{ valor }}</dd>{% endfor %}
   {% if o.materiales %}<dt>Materiales</dt><dd>{{ o.materiales|linebreaksbr }}</dd>{% endif %}
-  <dt>Entrega</dt><dd>{{ o.fecha_entrega|date:"d-m-Y" }}{% with aviso=o.aviso_entrega %}{% if aviso %} <span class="chip {% if o.esta_atrasada %}chip-atrasada{% else %}chip-alerta{% endif %}">{{ aviso }}</span>{% endif %}{% endwith %}</dd>
+  <dt>Entrega</dt><dd>{{ o.fecha_entrega|date:"d-m-Y" }}{% if o.atrasada %} <span class="chip chip-rojo">Atrasada</span>{% endif %}</dd>
   {% with d=o.diseno_actual %}{% if d.estado == "aceptada" %}
   <dt>Diseño</dt>
   <dd><a href="{% url 'diseno_archivo' d.pk %}" target="_blank" rel="noopener">Versión {{ d.numero }} aceptada por el cliente</a>
-    {% if d.es_imagen %}<img class="diseno-vista" src="{% url 'diseno_archivo' d.pk %}" alt="Diseño aceptado, versión {{ d.numero }}">{% endif %}</dd>
+    {% if d.es_imagen %}<img class="diseno" src="{% url 'diseno_archivo' d.pk %}" alt="Diseño aceptado">{% endif %}</dd>
   {% endif %}{% endwith %}
 </dl>

@@ -1,68 +1,52 @@
-"""Matriz de permisos (SEG-01): cada rol contra cada acción de la matriz del informe §4.5.3."""
 import pytest
+from django.core.exceptions import ValidationError
 
-from cuentas import permisos as p
-from cuentas.models import Rol
+from cuentas import permisos
+from cuentas.models import Rol, Usuario
 
-SI = True
-NO = False
-# Acción: (admin, líder de producción, ventas, diseño, operario)
-ESPERADO = {
-    p.VER_TABLERO: (SI, SI, SI, SI, SI),
-    p.CREAR_ORDEN: (SI, SI, SI, NO, NO),
-    p.EDITAR_ORDEN: (SI, SI, SI, NO, NO),
-    p.ASIGNAR: (SI, SI, NO, NO, NO),
-    p.SUBIR_DISENO: (SI, NO, NO, SI, NO),
-    p.ACEPTAR_DISENO: (SI, NO, SI, NO, NO),
-    p.DETENER: (SI, SI, SI, SI, SI),
-    p.REANUDAR: (NO, SI, NO, NO, NO),  # solo la líder
-    p.AVANZAR: (SI, SI, NO, NO, SI),
-    p.ADMINISTRAR: (SI, NO, NO, NO, NO),
-}
 ROLES = [Rol.ADMIN, Rol.LIDER, Rol.VENTAS, Rol.DISENO, Rol.OPERARIO]
+ESPERADO = {
+    permisos.CREAR_ORDEN: [1, 1, 1, 0, 0],
+    permisos.EDITAR_ORDEN: [1, 1, 1, 0, 0],
+    permisos.SUBIR_DISENO: [1, 0, 0, 1, 0],
+    permisos.ACEPTAR_DISENO: [1, 0, 1, 0, 0],
+    permisos.ASIGNAR: [1, 1, 0, 0, 0],
+    permisos.AVANZAR: [1, 1, 0, 0, 1],
+    permisos.DETENER: [1, 1, 1, 1, 1],
+    permisos.REANUDAR: [0, 1, 0, 0, 0],
+    permisos.ADMINISTRAR: [1, 0, 0, 0, 0],
+}
 
 
-class _U:
-    is_authenticated = True
-    is_active = True
-    pk = 1
-    area_id = None
-
-    def __init__(self, rol):
-        self.rol = rol
+@pytest.mark.parametrize("accion", ESPERADO)
+@pytest.mark.parametrize("indice", range(len(ROLES)))
+def test_matriz_rol_por_accion(db, accion, indice):
+    usuario = Usuario(username="x", rol=ROLES[indice])
+    assert permisos.puede(usuario, accion) == bool(ESPERADO[accion][indice])
 
 
-@pytest.mark.parametrize("accion", list(ESPERADO))
-@pytest.mark.parametrize("i", range(5))
-def test_matriz_rol_por_accion(accion, i):
-    assert p.puede(_U(ROLES[i]), accion) is ESPERADO[accion][i]
+def test_accion_desconocida_se_niega(db):
+    assert not permisos.puede(Usuario(rol=Rol.ADMIN), "borrar_todo")
 
 
-def test_accion_desconocida_se_deniega():
-    assert p.puede(_U(Rol.ADMIN), "accion_inexistente") is False
+def test_usuario_inactivo_no_puede_nada(db):
+    usuario = Usuario(rol=Rol.ADMIN, is_active=False)
+    assert not any(permisos.puede(usuario, accion) for accion in ESPERADO)
 
 
-def test_usuario_inactivo_no_puede_nada():
-    u = _U(Rol.ADMIN)
-    u.is_active = False
-    assert not any(p.puede(u, a) for a in ESPERADO)
+def test_operario_solo_avanza_en_su_area(orden_en_costura, usuarios):
+    assert permisos.puede(usuarios["op_prod"], permisos.AVANZAR, orden_en_costura)
+    assert not permisos.puede(usuarios["op_subli"], permisos.AVANZAR, orden_en_costura)
+    assert permisos.puede(usuarios["lider"], permisos.AVANZAR, orden_en_costura)
 
 
-def test_operario_solo_avanza_en_su_area(orden_en_proceso, usuarios):  # C4
-    assert p.puede(usuarios["op_prod"], p.AVANZAR, orden_en_proceso)  # Costura es de Producción
-    assert not p.puede(usuarios["op_subli"], p.AVANZAR, orden_en_proceso)
-    assert not p.puede(usuarios["diseno"], p.AVANZAR, orden_en_proceso)
-    assert p.puede(usuarios["lider"], p.AVANZAR, orden_en_proceso)
-
-
-def test_ventas_edita_solo_ordenes_propias(orden, usuarios):
-    from cuentas.models import Usuario
-
+def test_ventas_edita_solo_sus_ordenes(orden, usuarios):
     otra_venta = Usuario.objects.create_user("ventas2", password="x-Clave-123", rol=Rol.VENTAS)
-    assert p.puede(usuarios["ventas"], p.EDITAR_ORDEN, orden)
-    assert not p.puede(otra_venta, p.EDITAR_ORDEN, orden)
+    assert permisos.puede(usuarios["ventas"], permisos.EDITAR_ORDEN, orden)
+    assert not permisos.puede(otra_venta, permisos.EDITAR_ORDEN, orden)
 
 
-def test_solo_admin_entra_al_panel_de_administracion(usuarios):
-    assert usuarios["admin"].is_staff and usuarios["admin"].is_superuser
-    assert not any(u.is_staff for k, u in usuarios.items() if k != "admin")
+def test_operario_debe_tener_area(usuarios):
+    with pytest.raises(ValidationError, match="debe tener un área"):
+        Usuario(username="nuevo", rol=Rol.OPERARIO).clean()
+    usuarios["op_prod"].clean()

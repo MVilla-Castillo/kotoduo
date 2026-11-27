@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block titulo %}{{ titulo }}{% endblock %}
+{% block contenido %}
+<section class="tarjeta formulario">
+  <h1>{{ titulo }}</h1>
+  <p class="ayuda">Campos con * son obligatorios.</p>
+  <form method="post" novalidate>{% csrf_token %}
+    {% include "administracion/_campos.html" with form=form %}
+    {% if etapas %}
+      <h2>Ruta de etapas</h2>
+      <p class="ayuda">En el orden en que se hacen. Las etapas nuevas se agregan al final; deje en blanco las que no use.</p>
+      {{ etapas.management_form }}
+      {% for error in etapas.non_form_errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+      {% for etapa in etapas %}
+      <fieldset>
+        <legend>{% if etapa.instance.pk %}Etapa {{ etapa.instance.secuencia }}{% else %}Etapa nueva{% endif %}</legend>
+        {% include "administracion/_campos.html" with form=etapa %}
+      </fieldset>
+      {% endfor %}
+    {% endif %}
+    <button class="btn btn-principal btn-bloque" type="submit">Guardar</button>
+    <a class="btn btn-bloque" href="{% url 'panel' %}">Cancelar</a>
+  </form>
+</section>
+{% endblock %}

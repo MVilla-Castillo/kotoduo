@@ -1,11 +1,7 @@
-"""Datos ficticios de demostración. Las rutas por tipo de trabajo son un supuesto (S4).
-
-Uso: python manage.py seed_demo   (idempotente; contraseña de usuarios = DEMO_PASSWORD de .env)
-"""
+import os
 from datetime import timedelta
 from pathlib import Path
 
-from django.conf import settings
 from django.core.files import File
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
@@ -13,109 +9,134 @@ from django.utils import timezone
 
 from cuentas.models import Rol, Usuario
 from produccion import services
-from produccion.models import Area, EtapaPlantilla, Orden, TipoTrabajo
+from produccion.models import Area, Etapa, Orden, TipoTrabajo
 
-# Kotoduo tiene dos áreas de producción (R-05). Diseño no es un área: el diseño se
-# acepta antes de que la orden pase a producción.
-AREAS = ["Producción", "Sublimación"]
-
-# Etapas por tipo de trabajo: supuesto por validar con Kotoduo (S4).
 RUTAS = {
-    "Prenda bordada": [("Corte y confección", "Producción"), ("Bordado", "Producción"),
-                       ("Control de calidad y embalaje", "Producción")],
-    "Prenda sublimada": [("Impresión y planchado", "Sublimación"), ("Corte y costura", "Producción"),
-                         ("Control de calidad y embalaje", "Producción")],
-    "Letrero": [("Impresión gran formato", "Producción"), ("Montaje", "Producción"),
-                ("Instalación en terreno", "Producción")],
-    "Souvenir grabado": [("Grabado", "Producción"), ("Control y embalaje", "Producción")],
+    "Prenda bordada": [
+        ("Corte y confección", "Producción"),
+        ("Bordado", "Producción"),
+        ("Control y embalaje", "Producción"),
+    ],
+    "Prenda sublimada": [
+        ("Impresión y planchado", "Sublimación"),
+        ("Corte y costura", "Producción"),
+        ("Control y embalaje", "Producción"),
+    ],
+    "Letrero": [
+        ("Impresión gran formato", "Producción"),
+        ("Montaje", "Producción"),
+        ("Instalación en terreno", "Producción"),
+    ],
+    "Souvenir grabado": [
+        ("Grabado", "Producción"),
+        ("Control y embalaje", "Producción"),
+    ],
 }
+
+USUARIOS = [
+    ("admin", "Andrea Soto", Rol.ADMIN, None),
+    ("lider", "Carla Muñoz", Rol.LIDER, None),
+    ("ventas", "Pedro Díaz", Rol.VENTAS, None),
+    ("diseno", "Sofía Reyes", Rol.DISENO, None),
+    ("op_produccion", "Juan Pérez", Rol.OPERARIO, "Producción"),
+    ("op_sublimacion", "Diego Torres", Rol.OPERARIO, "Sublimación"),
+]
 
 DISENO_DEMO = Path(__file__).with_name("diseno_demo.png")
 
-# usuario, nombre, rol, área
-USUARIOS = [
-    ("admin", "Administración", Rol.ADMIN, None),
-    ("lider", "Líder de producción", Rol.LIDER, None),
-    ("ventas", "Vendedor demo", Rol.VENTAS, None),
-    ("diseno", "Diseñador demo", Rol.DISENO, None),
-    ("op_produccion", "Operario producción", Rol.OPERARIO, "Producción"),
-    ("op_sublimacion", "Operario sublimación", Rol.OPERARIO, "Sublimación"),
-]
 
 class Command(BaseCommand):
-    help = "Carga áreas, tipos de trabajo con etapas, un usuario por rol y órdenes ficticias."
+    help = "Carga áreas, tipos de trabajo, un usuario por rol y órdenes de ejemplo."
+
+    def add_arguments(self, parser):
+        parser.add_argument("--carga", type=int, default=0, help="Órdenes extra en producción para pruebas de carga.")
 
     @transaction.atomic
-    def handle(self, *args, **opts):
-        clave = self._clave_env()
-        areas = {}
-        for i, nombre in enumerate(AREAS, 1):
-            areas[nombre], _ = Area.objects.get_or_create(nombre=nombre, defaults={"orden": i})
-        tipos = {}
-        for nombre, etapas in RUTAS.items():
-            tipos[nombre], _ = TipoTrabajo.objects.get_or_create(nombre=nombre)
-            for sec, (etapa, area) in enumerate(etapas, 1):
-                EtapaPlantilla.objects.get_or_create(
-                    tipo=tipos[nombre], secuencia=sec, defaults={"nombre": etapa, "area": areas[area]})
-        usuarios = {}
-        for username, nombre, rol, area in USUARIOS:
-            u = Usuario.objects.filter(username=username).first()
-            if u is None:
-                u = Usuario(username=username, first_name=nombre, rol=rol, area=areas.get(area))
-                u.set_password(clave)
-                u.full_clean()
-                u.save()
-            usuarios[username] = u
-        if not Orden.objects.exists():
-            self._ordenes(tipos, usuarios)
-        self.stdout.write(self.style.SUCCESS(
-            f"Listo: {Area.objects.count()} áreas, {TipoTrabajo.objects.count()} tipos, "
-            f"{Usuario.objects.count()} usuarios, {Orden.objects.count()} órdenes."))
-
-    def _clave_env(self):
-        import environ
-        env = environ.Env()
-        environ.Env.read_env(settings.BASE_DIR / ".env")
-        clave = env("DEMO_PASSWORD", default=None)
+    def handle(self, *args, **opciones):
+        clave = os.environ.get("DEMO_PASSWORD")
         if not clave:
             raise CommandError("Defina DEMO_PASSWORD en app/.env")
-        return clave
+        areas = self.crear_areas()
+        self.tipos = self.crear_tipos(areas)
+        self.usuarios = self.crear_usuarios(areas, clave)
+        if not Orden.objects.exists():
+            self.crear_ordenes_de_ejemplo()
+        for numero in range(1, opciones["carga"] + 1):
+            orden = self.nueva_orden("Prenda sublimada", f"Prenda de carga {numero}", 10, "Sublimación", 30, {})
+            self.subir_diseno(orden, aceptado=True)
+        resumen = f"Listo: {Usuario.objects.count()} usuarios y {Orden.objects.count()} órdenes."
+        self.stdout.write(self.style.SUCCESS(resumen))
 
-    def _ordenes(self, tipos, u):
-        hoy = timezone.localdate()
+    def crear_areas(self):
+        areas = {}
+        for nombre in ["Producción", "Sublimación"]:
+            area, creada = Area.objects.get_or_create(nombre=nombre)
+            areas[nombre] = area
+        return areas
 
-        def nueva(tipo, producto, cantidad, tecnica, dias, ficha):
-            return services.crear_orden(u["ventas"], {
-                "tipo": tipos[tipo], "producto": producto, "cantidad": cantidad, "tecnica": tecnica,
-                "materiales": "Según ficha", "fecha_entrega": hoy + timedelta(days=dias), "ficha": ficha})
+    def crear_tipos(self, areas):
+        tipos = {}
+        for nombre_tipo, etapas in RUTAS.items():
+            tipo, creado = TipoTrabajo.objects.get_or_create(nombre=nombre_tipo)
+            for secuencia, (nombre_etapa, nombre_area) in enumerate(etapas, start=1):
+                Etapa.objects.get_or_create(
+                    tipo=tipo, secuencia=secuencia, defaults={"nombre": nombre_etapa, "area": areas[nombre_area]}
+                )
+            tipos[nombre_tipo] = tipo
+        return tipos
 
-        o1 = nueva("Prenda bordada", "Polerón institucional colegio", 50, "Bordado", 10,
-                   {"Tallas": "S 10, M 20, L 15, XL 5", "Color": "Azul marino", "Ubicación": "Pecho izquierdo"})
-        o2 = nueva("Prenda sublimada", "Camiseta club deportivo", 30, "Sublimación", 7,
-                   {"Tallas": "M 15, L 15", "Colores": "Rojo y blanco"})
-        o3 = nueva("Letrero", "Letrero fachada 3x1 m", 1, "Impresión gran formato", 5,
-                   {"Medidas": "300 x 100 cm", "Soporte": "PVC 5 mm"})
-        nueva("Souvenir grabado", "Llaveros grabados aniversario", 200, "Grabado láser", 14,
-              {"Material": "Madera", "Texto": "25 años"})  # sin diseño: Diseño la ve "por subir"
-        o5 = nueva("Letrero", "Pendón roller 2 m", 2, "Impresión gran formato", 9,
-                   {"Medidas": "85 x 200 cm", "Soporte": "Tela PVC"})
-        lider, ventas = u["lider"], u["ventas"]
+    def crear_usuarios(self, areas, clave):
+        usuarios = {}
+        for username, nombre, rol, nombre_area in USUARIOS:
+            usuario = Usuario.objects.filter(username=username).first()
+            if usuario is None:
+                usuario = Usuario(username=username, first_name=nombre, rol=rol, area=areas.get(nombre_area))
+                usuario.set_password(clave)
+                usuario.save()
+            usuarios[username] = usuario
+        return usuarios
 
-        def diseno(o, aceptar):
-            with DISENO_DEMO.open("rb") as f:
-                services.subir_diseno(o, u["diseno"], File(f, name="diseno_demo.png"))
-            if aceptar:  # Ventas registra que el cliente aceptó: pasa sola a producción (R-05)
-                services.respuesta_cliente(o, ventas, True, "Aceptado por el cliente (demo)")
+    def nueva_orden(self, tipo, producto, cantidad, tecnica, dias_para_entregar, ficha):
+        return services.crear_orden(self.usuarios["ventas"], {
+            "tipo": self.tipos[tipo], "producto": producto, "cantidad": cantidad, "tecnica": tecnica,
+            "materiales": "Según ficha", "fecha_entrega": timezone.localdate() + timedelta(days=dias_para_entregar),
+            "ficha": ficha,
+        })
 
-        diseno(o5, aceptar=False)  # espera la respuesta del cliente
-        for o in (o1, o2, o3):
-            diseno(o, aceptar=True)
-        # o1: la líder asigna Corte y confección; el operario la termina y se le asigna Bordado.
-        o1.refresh_from_db()
-        services.asignar(o1, lider, u["op_produccion"].pk)
-        services.avanzar(o1, u["op_produccion"], o1.etapa_actual_id)
-        o1.refresh_from_db()
-        services.asignar(o1, lider, u["op_produccion"].pk)
-        # o2: asignada en Sublimación. o3 queda en producción sin asignar: la líder la ve en su bandeja.
-        o2.refresh_from_db()
-        services.asignar(o2, lider, u["op_sublimacion"].pk)
+    def subir_diseno(self, orden, aceptado):
+        with DISENO_DEMO.open("rb") as archivo:
+            services.subir_diseno(orden, self.usuarios["diseno"], File(archivo, name="diseno_demo.png"))
+        if aceptado:
+            services.respuesta_cliente(orden, self.usuarios["ventas"], True, "Aceptado por el cliente")
+        orden.refresh_from_db()
+
+    def crear_ordenes_de_ejemplo(self):
+        polerones = self.nueva_orden(
+            "Prenda bordada", "Polerón institucional colegio", 50, "Bordado", 10,
+            {"Tallas": "S 10, M 20, L 15, XL 5", "Color": "Azul marino", "Ubicación": "Pecho izquierdo"},
+        )
+        camisetas = self.nueva_orden(
+            "Prenda sublimada", "Camiseta club deportivo", 30, "Sublimación", 7,
+            {"Tallas": "M 15, L 15", "Colores": "Rojo y blanco"},
+        )
+        letrero = self.nueva_orden(
+            "Letrero", "Letrero fachada 3x1 m", 1, "Impresión gran formato", 5,
+            {"Medidas": "300 x 100 cm", "Soporte": "PVC 5 mm"},
+        )
+        self.nueva_orden(
+            "Souvenir grabado", "Llaveros grabados aniversario", 200, "Grabado láser", 14,
+            {"Material": "Madera", "Texto": "25 años"},
+        )
+        pendon = self.nueva_orden(
+            "Letrero", "Pendón roller 2 m", 2, "Impresión gran formato", 9,
+            {"Medidas": "85 x 200 cm", "Soporte": "Tela PVC"},
+        )
+        self.subir_diseno(pendon, aceptado=False)
+        for orden in (polerones, camisetas, letrero):
+            self.subir_diseno(orden, aceptado=True)
+        lider = self.usuarios["lider"]
+        op_produccion = self.usuarios["op_produccion"]
+        services.asignar(polerones, lider, op_produccion.pk)
+        services.avanzar(polerones, op_produccion, polerones.etapa_actual_id)
+        services.asignar(polerones, lider, op_produccion.pk)
+        services.asignar(camisetas, lider, self.usuarios["op_sublimacion"].pk)

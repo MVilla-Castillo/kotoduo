@@ -1,8 +1,0 @@
-<form method="post" action="{{ url }}" class="decision">{% csrf_token %}
-  <label for="comentario">{{ titulo }}</label>
-  <textarea id="comentario" name="comentario" rows="2" maxlength="1000" placeholder="Comentario (obligatorio si se rechaza)"></textarea>
-  <div class="botones">
-    <button class="btn btn-exito" type="submit" name="decision" value="aprobar">{{ aprobar }}</button>
-    <button class="btn btn-secundario" type="submit" name="decision" value="rechazar">{{ rechazar }}</button>
-  </div>
-</form>
