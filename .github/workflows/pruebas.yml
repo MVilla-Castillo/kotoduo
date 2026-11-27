@@ -20,6 +20,7 @@ jobs:
       DB_NAME: kotoduo
       DB_USER: kotoduo
       DB_PASSWORD: kotoduo
+      SECURE_SSL_REDIRECT: "False"
     defaults:
       run:
         working-directory: app
