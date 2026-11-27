@@ -84,7 +84,7 @@ class Orden(models.Model):
         ordering = ["-prioritaria", "creada_en"]
         verbose_name = "orden de trabajo"
         verbose_name_plural = "órdenes de trabajo"
-        indexes = [models.Index(fields=["estado", "etapa_actual"], name="orden_estado_etapa_idx")]
+        indexes = [models.Index(fields=["estado"], name="orden_estado_idx")]
         constraints = [
             models.CheckConstraint(condition=models.Q(cantidad__gt=0), name="orden_cantidad_positiva"),
             models.CheckConstraint(

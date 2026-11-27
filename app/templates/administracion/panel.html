@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block titulo %}Administración{% endblock %}
+{% block contenido %}
+<h1>Administración</h1>
+<p class="ayuda">Cuentas, áreas y rutas de trabajo. El historial de cada orden está en su detalle.</p>
+
+<section class="tarjeta">
+  <h2>Usuarios</h2>
+  <div class="tabla-scroll">
+    <table>
+      <thead><tr><th>Usuario</th><th>Nombre</th><th>Rol</th><th>Área</th><th>Estado</th></tr></thead>
+      <tbody>
+        {% for usuario in usuarios %}
+        <tr>
+          <td><a href="{% url 'usuario_editar' usuario.pk %}">{{ usuario.username }}</a></td>
+          <td>{{ usuario.get_full_name }}</td>
+          <td>{{ usuario.get_rol_display }}</td>
+          <td>{{ usuario.area|default:"—" }}</td>
+          <td>{% if usuario.is_active %}Activo{% else %}<span class="chip chip-rojo">Inactivo</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="botones"><a class="btn btn-principal" href="{% url 'usuario_nuevo' %}">Nuevo usuario</a></div>
+</section>
+
+<div class="dos-columnas">
+  <section class="tarjeta">
+    <h2>Áreas</h2>
+    {% for area in areas %}
+    <a class="fila" href="{% url 'area_editar' area.pk %}"><strong>{{ area.nombre }}</strong></a>
+    {% empty %}<p class="vacio">Sin áreas.</p>{% endfor %}
+    <div class="botones"><a class="btn btn-principal" href="{% url 'area_nueva' %}">Nueva área</a></div>
+  </section>
+
+  <section class="tarjeta">
+    <h2>Tipos de trabajo y su ruta</h2>
+    {% for tipo in tipos %}
+    <a class="fila" href="{% url 'tipo_editar' tipo.pk %}">
+      <strong>{{ tipo.nombre }}</strong>
+      {% if not tipo.activo %}<span class="chip chip-rojo">Inactivo</span>{% endif %}
+      <span>{% for etapa in tipo.etapas.all %}{{ etapa.nombre }} ({{ etapa.area }}){% if not forloop.last %} → {% endif %}{% endfor %}</span>
+    </a>
+    {% empty %}<p class="vacio">Sin tipos de trabajo.</p>{% endfor %}
+    <div class="botones"><a class="btn btn-principal" href="{% url 'tipo_nuevo' %}">Nuevo tipo de trabajo</a></div>
+  </section>
+</div>
+{% endblock %}

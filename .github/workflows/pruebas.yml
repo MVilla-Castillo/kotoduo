@@ -29,5 +29,5 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install -r requirements.txt pip-audit
-      - run: pytest --cov=cuentas --cov=produccion
+      - run: pytest --cov=cuentas --cov=produccion --cov=administracion
       - run: pip-audit -r requirements.txt

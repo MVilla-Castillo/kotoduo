@@ -1,6 +1,7 @@
 services:
   db:
     image: postgres:17
+    restart: unless-stopped
     environment:
       POSTGRES_DB: ${DB_NAME}
       POSTGRES_USER: ${DB_USER}
@@ -20,7 +21,7 @@ services:
       DEBUG: "False"
       SECURE_SSL_REDIRECT: "False"
       COOKIES_SEGURAS: "False"
-      CSRF_TRUSTED_ORIGINS: http://localhost:8080
+    restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
@@ -31,6 +32,7 @@ services:
 
   nginx:
     image: nginx:1.27-alpine
+    restart: unless-stopped
     ports:
       - "8080:80"
     volumes:

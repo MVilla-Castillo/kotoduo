@@ -37,9 +37,3 @@ class Usuario(AbstractUser):
         super().clean()
         if self.rol == Rol.OPERARIO and self.area_id is None:
             raise ValidationError({"area": "El operario debe tener un área."})
-
-    def save(self, *args, **kwargs):
-        es_admin = self.rol == Rol.ADMIN
-        self.is_staff = es_admin
-        self.is_superuser = es_admin
-        super().save(*args, **kwargs)

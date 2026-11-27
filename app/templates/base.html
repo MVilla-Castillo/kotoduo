@@ -19,7 +19,8 @@
       <a href="{% url 'tablero' %}"{% if pantalla == "tablero" %} aria-current="page"{% endif %}>Tablero</a>
       {% puede user "crear_orden" as puede_crear %}
       {% if puede_crear %}<a href="{% url 'orden_nueva' %}"{% if pantalla == "orden_nueva" %} aria-current="page"{% endif %}>Nueva orden</a>{% endif %}
-      {% if user.is_staff %}<a href="{% url 'admin:index' %}">Administración</a>{% endif %}
+      {% puede user "administrar" as puede_administrar %}
+      {% if puede_administrar %}<a href="{% url 'panel' %}"{% if pantalla == "panel" %} aria-current="page"{% endif %}>Administración</a>{% endif %}
     </nav>
     {% endwith %}
     <span class="quien">{{ user }} · {{ user.get_rol_display }}</span>

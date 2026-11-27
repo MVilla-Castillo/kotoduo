@@ -104,3 +104,5 @@ input, select, textarea { width: 100%; min-height: var(--toque); padding: 8px; f
 .tabla-scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--borde); }
+fieldset { margin: 16px 0 0; padding: 0 16px 16px; border: 1px solid var(--borde); border-radius: var(--radio); }
+legend { font-weight: 700; padding: 0 4px; }

@@ -1,4 +1,5 @@
 import pytest
+from django.core.exceptions import ValidationError
 
 from cuentas import permisos
 from cuentas.models import Rol, Usuario
@@ -45,6 +46,7 @@ def test_ventas_edita_solo_sus_ordenes(orden, usuarios):
     assert not permisos.puede(otra_venta, permisos.EDITAR_ORDEN, orden)
 
 
-def test_solo_administracion_entra_al_panel(usuarios):
-    assert usuarios["admin"].is_staff
-    assert not any(u.is_staff for nombre, u in usuarios.items() if nombre != "admin")
+def test_operario_debe_tener_area(usuarios):
+    with pytest.raises(ValidationError, match="debe tener un área"):
+        Usuario(username="nuevo", rol=Rol.OPERARIO).clean()
+    usuarios["op_prod"].clean()

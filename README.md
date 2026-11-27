@@ -10,6 +10,7 @@ Sistema web para que cada trabajo de Kotoduo avance por sus etapas sin depender 
 |---|---|
 | `app/cuentas/` | Usuarios, roles y la matriz de permisos (`permisos.py`) |
 | `app/produccion/` | Modelos, reglas del flujo (`services.py`), vistas y formularios |
+| `app/administracion/` | Panel del rol Administración: usuarios, áreas, tipos de trabajo y sus etapas |
 | `app/templates/`, `app/static/` | Pantallas y estilos |
 | `app/tests/` | Pruebas automáticas (pytest) |
 | `app/pruebas_carga/` | Prueba de carga y estrés (Locust) |
@@ -59,6 +60,8 @@ Abrir http://127.0.0.1:8000. Detener con `Ctrl + C`. El script enciende PostgreS
 
 Usuarios de ejemplo (contraseña = `DEMO_PASSWORD`): `admin`, `lider`, `ventas`, `diseno`, `op_produccion`, `op_sublimacion`.
 
+El rol Administración configura todo en **Administración** (`/administracion/`). El admin de Django (`/admin/`) es solo para desarrolladores: cualquier otra cuenta recibe 403. Un desarrollador se crea con `.venv\Scripts\python manage.py createsuperuser`, inicia sesión en la app y luego abre `/admin/`.
+
 > La rama `main` usa las bases `kotoduo_prueba` y `kotoduo_demo` (Evaluación 2). Esta rama usa bases nuevas porque sus migraciones son distintas: no mezclar.
 
 ## 3. Pruebas
@@ -66,7 +69,7 @@ Usuarios de ejemplo (contraseña = `DEMO_PASSWORD`): `admin`, `lider`, `ventas`,
 ```powershell
 cd app
 $env:DB_NAME = "kotoduo_impl"
-.venv\Scripts\python -m pytest --cov=cuentas --cov=produccion
+.venv\Scripts\python -m pytest --cov=cuentas --cov=produccion --cov=administracion
 ```
 
 Carga y estrés, con el sistema encendido (por ejemplo, el de Docker en el puerto 8080):
@@ -79,18 +82,28 @@ uv run --no-project --with locust locust -f pruebas_carga/locustfile.py --host h
 
 Para tener 200 órdenes de prueba: `.venv\Scripts\python manage.py seed_demo --carga 195`.
 
-## 4. Despliegue tipo producción (Docker)
+## 4. Despliegue en el servidor del local (Docker)
 
-Requiere Docker con Compose. Desde la carpeta `kotoduo`:
+El sistema corre en un PC del local con Docker y Compose. Los celulares y PC del taller entran por la red Wi-Fi del local; no se publica en internet.
 
-```powershell
-docker compose --env-file app/.env -p kotoduo up --build
-docker compose -p kotoduo exec web python manage.py seed_demo
-```
+1. En el router del local, reservar una IP fija para el servidor, por ejemplo `192.168.1.50`.
+2. En `app/.env` del servidor, agregar esa IP: `ALLOWED_HOSTS=localhost,127.0.0.1,192.168.1.50`, y poner un `SECRET_KEY` propio.
+3. Desde la carpeta `kotoduo`:
 
-Abrir http://localhost:8080. Nginx sirve los archivos estáticos y pasa el resto a Gunicorn (3 procesos), que usa PostgreSQL 17. Los datos, los diseños y los registros quedan en volúmenes de Docker. Ver registros: `docker compose -p kotoduo logs -f web`.
+   ```powershell
+   docker compose --env-file app/.env -p kotoduo up --build -d
+   docker compose -p kotoduo exec web python manage.py createsuperuser
+   ```
 
-En un servidor real, además: poner HTTPS en Nginx, quitar `SECURE_SSL_REDIRECT=False` y `COOKIES_SEGURAS=False` de `docker-compose.yml`, y usar un `SECRET_KEY` propio.
+4. Permitir el puerto 8080 en el firewall del servidor.
+5. Iniciar sesión en `http://192.168.1.50:8080` con ese usuario y, en **Administración**, crear las áreas, los tipos de trabajo con sus etapas y un usuario por trabajador, con su rol y, si es operario, su área.
+6. En cada celular, conectarse al Wi-Fi del local, abrir `http://192.168.1.50:8080` y elegir «Agregar a pantalla de inicio».
+
+No usar `seed_demo` en el servidor real: crea usuarios de ejemplo que comparten una contraseña conocida.
+
+Nginx sirve los archivos estáticos y pasa el resto a Gunicorn (3 procesos), que usa PostgreSQL 17. Los datos, los diseños y los registros quedan en volúmenes de Docker, y los contenedores se reinician solos si el servidor se apaga. Ver registros: `docker compose -p kotoduo logs -f web`.
+
+Pendiente antes del uso real: un certificado HTTPS propio del servidor en Nginx, instalado en los celulares de la empresa; después, quitar `SECURE_SSL_REDIRECT=False` y `COOKIES_SEGURAS=False` de `docker-compose.yml`.
 
 ## 5. Respaldo y restauración
 

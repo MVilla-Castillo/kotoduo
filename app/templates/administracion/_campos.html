@@ -1,0 +1,12 @@
+{% for error in form.non_field_errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+{% for oculto in form.hidden_fields %}{{ oculto }}{% endfor %}
+{% for campo in form.visible_fields %}
+  {% if campo.widget_type == "checkbox" %}
+  <label class="casilla">{{ campo }} {{ campo.label }}</label>
+  {% else %}
+  <label for="{{ campo.id_for_label }}">{{ campo.label }}{% if campo.field.required %} *{% endif %}</label>
+  {{ campo }}
+  {% endif %}
+  {% if campo.help_text %}<small class="ayuda">{{ campo.help_text }}</small>{% endif %}
+  {% for error in campo.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+{% endfor %}
