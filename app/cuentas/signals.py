@@ -7,7 +7,9 @@ log = logging.getLogger("seguridad")
 
 
 def ip(request):
-    return request.META.get("REMOTE_ADDR", "-") if request else "-"
+    if request is None:
+        return None
+    return request.META.get("HTTP_X_REAL_IP", request.META.get("REMOTE_ADDR"))
 
 
 @receiver(user_logged_in)

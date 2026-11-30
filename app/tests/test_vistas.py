@@ -58,11 +58,15 @@ def test_cp04_contrasena_guardada_con_argon2id(usuarios):
     assert usuarios["ventas"].password.startswith("argon2$argon2id$")
 
 
-def test_cp25_cuenta_bloqueada_tras_5_intentos(client, usuarios):
+def test_cp25_cuenta_bloqueada_tras_5_intentos_solo_en_ese_equipo(client, usuarios):
+    taller = {"X-Real-IP": "192.168.1.20"}
+    oficina = {"X-Real-IP": "192.168.1.30"}
     for _ in range(5):
-        client.post(reverse("login"), {"username": "ventas", "password": "mala"})
-    respuesta = client.post(reverse("login"), {"username": "ventas", "password": CLAVE})
-    assert respuesta.status_code == 429 and "Cuenta bloqueada" in respuesta.content.decode()
+        client.post(reverse("login"), {"username": "ventas", "password": "mala"}, headers=taller)
+    bloqueada = client.post(reverse("login"), {"username": "ventas", "password": CLAVE}, headers=taller)
+    desde_otro_equipo = client.post(reverse("login"), {"username": "ventas", "password": CLAVE}, headers=oficina)
+    assert bloqueada.status_code == 429 and "Cuenta bloqueada" in bloqueada.content.decode()
+    assert desde_otro_equipo.status_code == 302
 
 
 def test_cp05_ventas_registra_orden(client, usuarios, tipo):
