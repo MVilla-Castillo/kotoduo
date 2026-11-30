@@ -38,11 +38,11 @@ Los activos protegidos son el flujo de órdenes, las credenciales, las sesiones,
 | SEG-05 / A05 | Escape automático; prohibido `safe` con datos de usuario; CSP estricta con solo `'self'` en toda respuesta | Implementado · `config/seguridad.py` → CP-09, CP-24 |
 | SEG-06 / A06 | Validación en el servidor de tipo, obligatorio, rango y formato de la ficha (formularios) | Implementado · `forms.py` → CP-06, CP-08 |
 | SEG-07 / A07 | Cookies de sesión y CSRF con HttpOnly y SameSite=Lax; sesión de 8 h; `Secure` en producción; cierre de sesión por POST | Implementado · `settings.py` → CP-32 |
-| SEG-08 / A07 | Bloqueo de 15 min tras 5 intentos fallidos (inicio de sesión) | S2 · django-axes → CP-25 |
+| SEG-08 / A07 | Bloqueo de 15 min tras 5 intentos fallidos (inicio de sesión) | Implementado · django-axes, `settings.py` → CP-25 |
 | SEG-09 / A09 | Eventos de solo inserción; log de inicios de sesión sin contraseñas (auditoría) | Implementado · trigger y señales → CP-02, CP-18 |
 | SEG-10 / A10, A02 | `DEBUG=False` en producción; páginas de error genéricas | Implementado · 403, 404 y 500 propias → CP-10 |
 | SEG-11 / A02, A04 | Secretos en `.env` fuera del repositorio (configuración) | Implementado · `.env.example` → revisión |
-| SEG-12 / A01, A08 | Archivos PNG/JPG/PDF ≤ 10 MB con firma acorde a la extensión, nombre aleatorio, SHA-256, sin URL pública y descarga solo con sesión (diseños) | Implementado · `validar_archivo_diseno`, `diseno_archivo` → CP-28 |
+| SEG-12 / A01, A08 | Archivos PNG/JPG/PDF ≤ 10 MB con firma acorde a la extensión, nombre aleatorio, SHA-256, sin URL pública y descarga autorizada por orden: Administración, Coordinación, Ventas y Diseño ven todos; Operario solo los de una orden en producción de su área; Pantalla ninguno (diseños) | Implementado · `validar_archivo_diseno`, `diseno_archivo`, `VER_DISENO` → CP-28, `tests/test_archivos.py` |
 | SEG-13 / A03 | Dependencias fijadas y auditadas antes de cada entrega (proyecto) | Implementado · pip-audit sin hallazgos → CP-31 |
 | SEG-14 / A02, A04 | TLS 1.2+, HSTS, `nosniff`, `X-Frame-Options: DENY` en el despliegue | Cabeceras hechas; TLS al desplegar → CP-32, CP-24 |
 | SEG-15 / disponibilidad | Respaldo diario cifrado 3-2-1 y restauración probada (infraestructura) | S3 → CP-30 |

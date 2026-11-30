@@ -11,7 +11,7 @@
   {% if actual %}
     <p class="codigo-grande"><a href="{{ actual.get_absolute_url }}">{{ actual.codigo }}</a> · {{ actual.etapa_actual.nombre }}
       {% if actual.prioritaria %}<span class="chip chip-prioritaria">Prioritaria</span>{% endif %}</p>
-    {% include "produccion/_ficha.html" with o=actual %}
+    {% include "produccion/_ficha.html" with o=actual mostrar_diseno=True %}
     <p class="sigue">Después va a: {% if actual.sigue %}<strong>{{ actual.sigue.nombre }} ({{ actual.sigue.area }})</strong>{% else %}<strong>Terminada</strong>{% endif %}</p>
     {% if actual.detenida %}
       <p class="aviso">Detenida: {{ actual.motivo_detencion }}. Espera a que Coordinación la reanude.</p>

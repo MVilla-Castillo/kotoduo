@@ -2,7 +2,7 @@
   <h2>Siguiente disponible <span class="contador">{{ en_cola }} en cola</span></h2>
   {% if siguiente %}
     <p class="codigo-grande"><a href="{{ siguiente.get_absolute_url }}">{{ siguiente.codigo }}</a> · {{ siguiente.etapa_actual.nombre }}</p>
-    {% include "produccion/_ficha.html" with o=siguiente %}
+    {% include "produccion/_ficha.html" with o=siguiente mostrar_diseno=True %}
     {% if not actual %}
       <form method="post" action="{% url 'orden_tomar' siguiente.codigo %}">
         {% csrf_token %}

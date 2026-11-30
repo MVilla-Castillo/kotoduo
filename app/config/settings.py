@@ -2,6 +2,7 @@
 
 Los secretos se leen desde app/.env (no versionado). Ver .env.example.
 """
+from datetime import timedelta
 from pathlib import Path
 
 import environ
@@ -22,6 +23,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "axes",
     "cuentas",
     "produccion",
 ]
@@ -35,6 +37,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "axes.middleware.AxesMiddleware",  # bloqueo de login (SEG-08, CP-25); debe ir al final
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -68,6 +71,22 @@ DATABASES = {
 
 # --- Autenticación (SEG-02, SEG-07) ---
 AUTH_USER_MODEL = "cuentas.Usuario"
+AUTHENTICATION_BACKENDS = [
+    "axes.backends.AxesStandaloneBackend",  # debe ir primero (SEG-08)
+    "django.contrib.auth.backends.ModelBackend",
+]
+
+# --- Bloqueo por intentos fallidos (SEG-08, CP-25) ---
+# Se bloquea la combinación usuario + IP, no la IP sola: en el taller varias
+# personas pueden compartir la misma salida a internet (NAT).
+AXES_FAILURE_LIMIT = 5
+AXES_COOLOFF_TIME = timedelta(minutes=15)
+AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
+AXES_RESET_ON_SUCCESS = True
+AXES_HTTP_RESPONSE_CODE = 429
+AXES_COOLOFF_MESSAGE = "Demasiados intentos fallidos. Intente nuevamente en 15 minutos."
+AXES_ENABLE_ADMIN = True  # Administración puede revisar y desbloquear desde el admin
+AXES_VERBOSE = DEBUG
 PASSWORD_HASHERS = [
     "django.contrib.auth.hashers.Argon2PasswordHasher",  # Argon2id
     "django.contrib.auth.hashers.PBKDF2PasswordHasher",
@@ -130,5 +149,9 @@ LOGGING = {
             "encoding": "utf-8",
         },
     },
-    "loggers": {"seguridad": {"handlers": ["seguridad"], "level": "INFO"}},
+    "loggers": {
+        "seguridad": {"handlers": ["seguridad"], "level": "INFO"},
+        # Los bloqueos de axes quedan en el mismo registro de seguridad (SEG-09).
+        "axes": {"handlers": ["seguridad"], "level": "WARNING", "propagate": False},
+    },
 }

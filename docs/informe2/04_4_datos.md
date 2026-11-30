@@ -72,7 +72,7 @@ La tabla `produccion_versiondiseno` guarda los metadatos de cada archivo de dise
 | Orden, etapas, usuarios, eventos | Estructurado | Tablas relacionales con PK/FK | Integridad referencial, transacciones | Implementado |
 | Ficha variable (tallas, medidas, colores) | Semiestructurado | Columna `jsonb` en la fila de la orden | Formato y tamaño validados en el servidor; escape al mostrar | Implementado |
 | Detalle de eventos | Semiestructurado | `jsonb` en `produccion_evento` | Solo inserción | Implementado |
-| Archivo de diseño (PNG, JPG, PDF) | No estructurado | Repositorio documental local `media/disenos/<uuid>.<ext>`, sin URL pública; fila en `produccion_versiondiseno` con ruta, nombre original, SHA-256 y estado | Tipo, tamaño ≤ 10 MB y firma del contenido; nombre aleatorio; descarga solo con sesión | Implementado (HU05) |
+| Archivo de diseño (PNG, JPG, PDF) | No estructurado | Repositorio documental local `media/disenos/<uuid>.<ext>`, sin URL pública; fila en `produccion_versiondiseno` con ruta, nombre original, SHA-256 y estado | Tipo, tamaño ≤ 10 MB y firma del contenido; nombre aleatorio; descarga autorizada por orden | Implementado (HU05) |
 | Archivo fuente editable del diseño | No estructurado externo | Carpeta actual en la nube | Solo se referenciaría por URL | Backlog (C6) |
 
 Como ejemplos funcionales, la ficha se guarda como JSONB desde UI-04 y se valida con `interpretar_ficha`, cubierta por 10 pruebas unitarias, y el diseño se sube desde UI-07 y se valida con `validar_archivo_diseno`, que verifica CP-28. Las consultas siguientes combinan tablas relacionales con JSONB y con los metadatos de los archivos; sus resultados reales sobre la base de demostración en PostgreSQL 17.11, del 15 de noviembre de 2026, son los siguientes.

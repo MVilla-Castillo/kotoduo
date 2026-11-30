@@ -143,10 +143,10 @@ El plan del Sprint 1 se resume a continuación.
 | Ítems y tareas | Backlog 1 a 4 (15 puntos); tareas T09–T15 |
 | Definición de terminado | Criterios de aceptación cumplidos, pruebas automatizadas en verde, estándares E1–E9 y controles ASVS de 4.5 revisados, y validación de la contraparte, según el Informe 1, §9.2 |
 
-El tablero Kanban refleja el estado al 15 de noviembre; el tablero operativo está en `Planificacion_Kotoduo.xlsx`, descrito en el Anexo B. El Sprint 1 y las tareas T17 a T19 del Sprint 2 se construyeron por adelantado como prototipo para apoyar la validación T08, y el escaneo de seguridad de T23 también se adelantó; todo ello permanece en revisión hasta ajustarlo según el resultado de esa validación.
+El tablero Kanban refleja el estado actualizado del proyecto; el tablero operativo está en `Planificacion_Kotoduo.xlsx`, descrito en el Anexo B. El Sprint 1 y el Sprint 2 completo (tareas T16 a T21) están implementados y probados en el prototipo, y el escaneo de seguridad de T23 también se adelantó; todo ello permanece en revisión hasta ajustarlo según el resultado de la validación T08.
 
 | Por hacer | En curso | En revisión | Terminado |
 |---|---|---|---|
-| T08 (M+L) · T16, T20–T22, T24–T26 | — | T09–T12, T14, T17, T18, T23 (M) · T13, T15, T19 (L) | T01–T07 |
+| T08 (M+L) · T22, T24–T26 | — | T09–T12, T14, T16–T18, T20, T23 (M) · T13, T15, T19, T21 (L) | T01–T07 |
 
 El plan parte por el diseño y la validación de supuestos para no construir funciones no confirmadas. El Sprint 1 entrega el flujo mínimo que resuelve el problema central, para que la contraparte lo pruebe temprano; lo que depende de los supuestos S1 a S3, aún sin validar, se planificó para el Sprint 2 y se adelantó al prototipo como propuesta concreta que la contraparte puede probar y corregir; el Sprint 3 concentra las pruebas no funcionales y la validación con usuarios.

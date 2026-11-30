@@ -60,5 +60,5 @@ Matriz única historia → requisito → pantalla → control → caso de prueba
 | HU02 Liberar y priorizar | RF03, RF04, RF14 | UI-03, UI-05, UI-06 | SEG-01 | CP-11, CP-12, CP-19, CP-29 | Liberar implementado (S1); prioridad en S2 |
 | HU03 Siguiente tarea y avance | RF05, RF06, RF07 | UI-02, UI-03 | SEG-01 | CP-13 a CP-16, CP-20, CP-22 | Implementada (S1); el diseño en la ficha llega con HU05 (S2) y el PIN se difiere (C2) |
 | HU04 Detener con motivo | RF08, RF12, RF14 | UI-02, UI-05 | SEG-01, SEG-09 | CP-27 | Planificada (S2) |
-| HU05 Diseño y aceptación | RF09, RF10, RF02 | UI-07 | SEG-12 | CP-26, CP-28 | Planificada (S2) |
-| HU06 Usuarios, roles e historial | RF13, RF14, RNF06, RNF08 | UI-01, UI-05, UI-06 | SEG-01, SEG-02, SEG-07, SEG-08, SEG-09 | CP-01 a CP-04, CP-10, CP-17, CP-18, CP-25, CP-32 | Implementada (S1); bloqueo por intentos (CP-25) en S2 |
+| HU05 Diseño y aceptación | RF09, RF10, RF02 | UI-07 | SEG-12 | CP-26, CP-28 | Implementada (S2) |
+| HU06 Usuarios, roles e historial | RF13, RF14, RNF06, RNF08 | UI-01, UI-05, UI-06 | SEG-01, SEG-02, SEG-07, SEG-08, SEG-09 | CP-01 a CP-04, CP-10, CP-17, CP-18, CP-25, CP-32 | Implementada (S1); bloqueo por intentos (CP-25) implementado en S2 |

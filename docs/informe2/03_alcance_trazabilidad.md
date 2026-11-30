@@ -52,9 +52,9 @@ La siguiente matriz relaciona cada historia con sus requisitos, pantallas, contr
 
 | HU | RF / RNF | Pantallas | Controles | Casos de prueba | Estado |
 |---|---|---|---|---|---|
-| HU01 Registrar orden | RF01, RF02, RF14 | UI-04, UI-05 | SEG-01, 03, 05, 06, 16 | CP-05 a CP-09 | Implementada (S1); edición en S2 |
+| HU01 Registrar orden | RF01, RF02, RF14 | UI-04, UI-05 | SEG-01, 03, 05, 06, 16 | CP-05 a CP-09 | Implementada (S1 y edición en S2) |
 | HU02 Liberar y priorizar | RF03, RF04, RF14 | UI-03, UI-05, UI-06 | SEG-01 | CP-11, CP-12, CP-19, CP-29 | Implementada: liberar en S1 y prioridad con asignación como adelanto de S2 |
 | HU03 Siguiente tarea y avance | RF05, RF06, RF07 | UI-02, UI-03 | SEG-01 | CP-13 a CP-16, CP-20, CP-22 | Implementada (S1), con el diseño aceptado en la ficha; PIN diferido (C2) |
 | HU04 Detener con motivo | RF08, RF12, RF14 | UI-02, UI-03, UI-05 | SEG-01, 09 | CP-27 | Implementada como adelanto de S2; cerrar en el backlog |
 | HU05 Diseño y aceptación | RF09, RF10, RF02 | UI-05, UI-07 | SEG-01, 12 | CP-26, CP-28 | Implementada como adelanto de S2; enlace a la nube en el backlog |
-| HU06 Usuarios, roles e historial | RF13, RF14, RNF06, RNF08 | UI-01, UI-05, UI-06 | SEG-01, 02, 07, 08, 09 | CP-01 a CP-04, CP-10, CP-17, CP-18, CP-25, CP-32 | Implementada (S1); bloqueo por intentos en S2 |
+| HU06 Usuarios, roles e historial | RF13, RF14, RNF06, RNF08 | UI-01, UI-05, UI-06 | SEG-01, 02, 07, 08, 09 | CP-01 a CP-04, CP-10, CP-17, CP-18, CP-25, CP-32 | Implementada (S1); bloqueo por intentos implementado en S2 |

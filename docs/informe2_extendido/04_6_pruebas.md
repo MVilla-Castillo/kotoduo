@@ -106,7 +106,7 @@ Cada incidencia se registra con: ID (INC-01…), caso asociado, severidad (crít
 
 ### 4.6.7 Resultados de ejecución (Sprint 1)
 
-Ejecución del 12 de noviembre de 2026 sobre el prototipo del Sprint 1 (Python 3.13, PostgreSQL 17.11, pytest 9.2, pytest-django 4.14, Locust 2.47, pip-audit 2.10). Resultados **reales**; los casos de los Sprints 2 y 3 siguen planificados.
+Ejecución del 12 de noviembre de 2026 sobre el prototipo del Sprint 1 (Python 3.13, PostgreSQL 17.11, pytest 9.2, pytest-django 4.14, Locust 2.47, pip-audit 2.10). Resultados **reales**. Los casos del Sprint 2 tienen su propia ejecución en `tests/test_sprint2.py` y `tests/test_acceso.py`; los del Sprint 3 siguen planificados.
 
 | Nivel | Archivo o herramienta | Casos del plan cubiertos | Pruebas | Resultado |
 |---|---|---|---|---|
@@ -117,6 +117,8 @@ Ejecución del 12 de noviembre de 2026 sobre el prototipo del Sprint 1 (Python 3
 | **Total pytest** | | 20 casos automatizados (CP-01 a CP-19 y CP-32) | **130** | **130 aprobadas (≈ 20 s)** |
 | Rendimiento | Locust (CP-23, línea base) | Ver tabla siguiente | 2.747 peticiones | 0 % de errores; p95 ≤ 0,51 s en las operaciones de uso |
 | Dependencias | pip-audit (CP-31) | 6 dependencias directas fijadas | 1 ejecución | Sin vulnerabilidades conocidas: aprobado |
+
+La suite completa del prototipo al cerrar el Sprint 2 suma **190 pruebas aprobadas**: 84 de la matriz de permisos (13 acciones × 6 roles más casos de objeto), 12 de descarga de diseños (`tests/test_archivos.py`), 5 de bloqueo de inicio de sesión (`tests/test_acceso.py`) y el resto de flujo, vistas, formularios, revisión y UX.
 
 **Rendimiento (CP-23, línea base).** 20 usuarios durante 10 minutos: 16 con el tablero abierto (refresco cada 5 s) y 4 operarios que toman y terminan etapas, sobre 200 órdenes ficticias (doble del volumen supuesto, RNF10). Servidor de desarrollo de Django (un proceso, `DEBUG=True`) y PostgreSQL en el mismo PC, lo que es más desfavorable que el despliegue propuesto. Evidencia: `docs/evidencias/cp23_*.csv`.
 

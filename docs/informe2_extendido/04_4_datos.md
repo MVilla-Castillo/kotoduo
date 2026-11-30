@@ -74,7 +74,7 @@ Todas las claves foráneas son FOREIGN KEY en PostgreSQL y usan `on_delete=PROTE
 | Orden, etapas, usuarios, eventos | Estructurado | Tablas relacionales | PK/FK | Integridad referencial, transacciones |
 | Ficha variable (tallas, medidas, colores) | Semiestructurado | Columna `jsonb` en la misma fila de la orden | Misma fila | Validación de formato y tamaño en el servidor; escape al mostrar |
 | Detalle de eventos (valores anteriores y nuevos, motivo) | Semiestructurado | Columna `jsonb` en `produccion_evento` | FK a orden | Solo inserción |
-| Vista previa del diseño (PNG, JPG, PDF) [S2] | No estructurado | Archivo en `media/disenos/<año>/<uuid>.<ext>`, fuera de la carpeta pública | Fila en `produccion_archivodiseno` con ruta, tipo, tamaño y SHA-256 | Tipos permitidos, ≤ 10 MB, nombre aleatorio, descarga tras autorización, hash para verificar que no cambió |
+| Vista previa del diseño (PNG, JPG, PDF) [S2] | No estructurado | Archivo en `media/disenos/<año>/<uuid>.<ext>`, fuera de la carpeta pública | Fila en `produccion_archivodiseno` con ruta, tipo, tamaño y SHA-256 | Tipos permitidos, ≤ 10 MB, nombre aleatorio, descarga autorizada por orden, hash para verificar que no cambió |
 | Archivo fuente del diseño | No estructurado externo | Carpeta actual en la nube de Kotoduo | URL en `enlace_fuente` | No se copia; solo se referencia |
 
 **Ejemplo funcional (implementado).** La ficha se guarda como JSONB desde el formulario de nueva orden (validada por `interpretar_ficha`, 10 pruebas unitarias). Una sola consulta combina datos relacionales y semiestructurados; resultado real sobre la base de demostración (PostgreSQL 17.11, 12-nov-2026):

@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block titulo %}Nueva orden{% endblock %}
+{% block titulo %}{% if orden %}Editar {{ orden.codigo }}{% else %}Nueva orden{% endif %}{% endblock %}
 {% block contenido %}
 <section class="tarjeta formulario">
-  <h1>Nueva orden de trabajo</h1>
+  <h1>{% if orden %}Editar {{ orden.codigo }}{% else %}Nueva orden de trabajo{% endif %}</h1>
   <p class="ayuda">Campos con * son obligatorios. No registre precios ni datos de contacto del cliente.</p>
   <form method="post" novalidate>
     {% csrf_token %}
@@ -14,7 +14,7 @@
         {% for e in campo.errors %}<p class="error" role="alert">{{ e }}</p>{% endfor %}
       </div>
     {% endfor %}
-    <button class="btn btn-primario btn-bloque" type="submit">Registrar orden</button>
+    <button class="btn btn-primario btn-bloque" type="submit">{% if orden %}Guardar cambios{% else %}Registrar orden{% endif %}</button>
   </form>
 </section>
 {% endblock %}

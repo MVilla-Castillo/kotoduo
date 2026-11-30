@@ -243,6 +243,7 @@ class Evento(models.Model):
 
     class Accion(models.TextChoices):
         CREADA = "creada", "Creada"
+        EDITADA = "editada", "Editada"
         LIBERADA = "liberada", "Liberada"
         TOMADA = "tomada", "Tomada"
         AVANZADA = "avanzada", "Avanzada"
@@ -274,6 +275,8 @@ class Evento(models.Model):
     ETIQUETAS_DETALLE = {
         "estado": "Estado", "version": "Versión", "archivo": "Archivo", "comentario": "Comentario",
         "motivo": "Motivo", "motivo_anterior": "Motivo resuelto", "asignado": "Asignada a",
+        "tipo": "Tipo", "producto": "Producto", "cantidad": "Cantidad", "tecnica": "Técnica",
+        "materiales": "Materiales", "fecha_entrega": "Fecha de entrega", "ficha": "Ficha",
     }
 
     def detalle_legible(self):

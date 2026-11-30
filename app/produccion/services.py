@@ -38,6 +38,45 @@ def crear_orden(usuario, datos):
     return orden
 
 
+CAMPOS_EDITABLES = ("tipo", "producto", "cantidad", "tecnica", "materiales", "fecha_entrega", "ficha")
+
+
+def _valor_evento(valor):
+    if hasattr(valor, "isoformat"):
+        return valor.isoformat()
+    if isinstance(valor, (int, str, dict)):
+        return valor
+    return str(valor)
+
+
+@transaction.atomic
+def editar_orden(orden, usuario, datos):
+    """Actualiza los datos de la ficha de una orden y registra los cambios (HU01, T16)."""
+    orden = _bloquear(orden)
+    permisos.exigir(usuario, permisos.EDITAR_ORDEN, orden)
+    if orden.estado == Estado.TERMINADA:
+        raise ValidationError("No se puede editar una orden terminada.")
+    if orden.estado != Estado.PENDIENTE_LIBERACION and "tipo" in datos and datos["tipo"].pk != orden.tipo_id:
+        raise ValidationError("No se puede cambiar el tipo de trabajo una vez liberada la orden.")
+
+    cambios = {}
+    actualizados = []
+    for campo in CAMPOS_EDITABLES:
+        if campo not in datos:
+            continue
+        nuevo = datos[campo]
+        actual = getattr(orden, campo)
+        if nuevo != actual:
+            cambios[campo] = {"antes": _valor_evento(actual), "despues": _valor_evento(nuevo)}
+            setattr(orden, campo, nuevo)
+            actualizados.append(campo)
+
+    if actualizados:
+        orden.save(update_fields=[*actualizados, "actualizada_en"])
+        _evento(orden, usuario, Evento.Accion.EDITADA, orden.etapa_actual, orden.etapa_actual, **cambios)
+    return orden
+
+
 @transaction.atomic
 def liberar(orden, usuario):
     orden = _bloquear(orden)

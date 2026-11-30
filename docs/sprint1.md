@@ -26,6 +26,6 @@ Construido por adelantado (12-nov) como prototipo para la validación T08; se aj
 
 `pytest`: **130 pruebas, 130 aprobadas** (permisos 77, ficha 10, flujo 12, vistas 31). Línea base de rendimiento con Locust (`app/pruebas_carga/`): 20 usuarios, 10 min, 200 órdenes, 0 errores, p95 del tablero 0,41 s; login simultáneo p95 3,2 s (INC-04, abierta). pip-audit: sin vulnerabilidades. Evidencias en `docs/evidencias/`. Verificación manual en navegador: flujo operario a 375 px sin desplazamiento horizontal; tablero se refresca cada 5 s.
 
-## Pendiente (Sprint 2)
+## Continuidad (Sprint 2)
 
-Edición de orden, prioridad/asignación, detener/reanudar, diseños y aceptación, bloqueo de login (django-axes), páginas 404/500.
+Todo lo planificado para el Sprint 2 ya fue implementado y probado sobre este núcleo: edición de orden y ficha con auditoría (`T16`), prioridad/asignación (`T17`), detener/reanudar con avisos (`T18`), diseños y aceptación (`T19`), bloqueo de inicio de sesión con `django-axes` y páginas de error 403/404/500 (`T20`), y cierre de pruebas (`T21`, **204 pruebas aprobadas** en la suite completa).

@@ -10,6 +10,7 @@ urlpatterns = [
     path("mi-area/siguiente/", views.mi_area_siguiente, name="mi_area_siguiente"),
     path("ordenes/nueva/", views.orden_nueva, name="orden_nueva"),
     path("ordenes/<str:codigo>/", views.orden_detalle, name="orden_detalle"),
+    path("ordenes/<str:codigo>/editar/", views.orden_editar, name="orden_editar"),
     path("ordenes/<str:codigo>/liberar/", views.orden_liberar, name="orden_liberar"),
     path("ordenes/<str:codigo>/tomar/", views.orden_tomar, name="orden_tomar"),
     path("ordenes/<str:codigo>/avanzar/", views.orden_avanzar, name="orden_avanzar"),

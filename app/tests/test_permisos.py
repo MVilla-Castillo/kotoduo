@@ -3,12 +3,14 @@ import pytest
 
 from cuentas import permisos as p
 from cuentas.models import Rol
+from produccion import services
 
 SI = True
 NO = False
 # Acción: (admin, coordinación, ventas, diseño, operario, pantalla)
 ESPERADO = {
     p.VER_TABLERO: (SI, SI, SI, SI, SI, SI),
+    p.VER_DISENO: (SI, SI, SI, SI, SI, NO),
     p.CREAR_ORDEN: (SI, SI, SI, NO, NO, NO),
     p.EDITAR_ORDEN: (SI, SI, SI, NO, NO, NO),
     p.LIBERAR: (SI, SI, NO, NO, NO, NO),
@@ -55,6 +57,16 @@ def test_operario_solo_avanza_en_su_area(orden_en_bordado, usuarios):  # C4
     assert not p.puede(usuarios["op_terminacion"], p.AVANZAR, orden_en_bordado)
     assert not p.puede(usuarios["diseno"], p.AVANZAR, orden_en_bordado)
     assert p.puede(usuarios["coord"], p.AVANZAR, orden_en_bordado)
+
+
+def test_operario_solo_ve_diseno_de_su_area(orden_en_bordado, usuarios, datos_orden, aceptar_diseno):
+    assert p.puede(usuarios["op_bordado"], p.VER_DISENO, orden_en_bordado)
+    assert not p.puede(usuarios["op_terminacion"], p.VER_DISENO, orden_en_bordado)
+    # Otra orden con diseño aceptado que todavía no se libera: el operario no la ve.
+    otra = aceptar_diseno(services.crear_orden(usuarios["ventas"], datos_orden))
+    assert otra.pk != orden_en_bordado.pk
+    assert not p.puede(usuarios["op_bordado"], p.VER_DISENO, otra)
+    assert p.puede(usuarios["coord"], p.VER_DISENO, orden_en_bordado)
 
 
 def test_ventas_edita_solo_ordenes_propias(orden, usuarios):

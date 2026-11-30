@@ -1,0 +1,28 @@
+SEG-12 · Descarga de diseños con autorización por objeto · 2026-11-29
+Vista: produccion.views.diseno_archivo (/disenos/<pk>/)
+Autorización: permisos.VER_DISENO sobre la orden de la versión.
+
+Política:
+  - Administración, Coordinación, Ventas y Diseño: cualquier diseño.
+  - Operario: solo órdenes en estado "en_produccion" cuya etapa actual
+    pertenece a su propia área.
+  - Pantalla: sin acceso a archivos de clientes.
+  - Sin sesión: redirige al inicio de sesión.
+  - Sin autorización: HTTP 403; el detalle de la orden oculta enlaces y
+    vistas previas, y la ficha del área solo muestra los diseños propios.
+
+Pruebas nuevas (tests/test_archivos.py, 12 casos):
+  - Descarga permitida para Administración, Coordinación, Ventas, Diseño y
+    Operario de la orden en su área.
+  - HTTP 403 para Operario de otra área, Pantalla y Operario sobre una orden
+    aún no liberada.
+  - El detalle oculta el enlace y la vista previa a quien no puede verlo.
+  - "Mi área" mantiene el enlace para el operario de esa área.
+
+Pruebas de permisos (tests/test_permisos.py):
+  - Matriz de 13 acciones × 6 roles (78 combinaciones) con VER_DISENO.
+  - Regla de objeto: el operario solo ve el diseño de su área en producción.
+
+Ejecución local: pytest
+  190 pruebas aprobadas (0 fallos).
+  Entorno: Windows, Python 3.14.10, PostgreSQL 18, pytest 9.2.0.

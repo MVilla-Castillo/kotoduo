@@ -1,0 +1,16 @@
+CP-25 · Bloqueo de inicio de sesión por intentos fallidos · 2026-11-29
+Implementación: django-axes 9.1.0 sobre Django 5.2.19.
+Configuración: 5 fallos, espera de 15 minutos, bloqueo por usuario + IP,
+reinicio al iniciar sesión correctamente y revisión desde Administración.
+
+Pruebas nuevas (tests/test_acceso.py):
+  - Bloqueo al quinto intento fallido y rechazo de la contraseña correcta.
+  - Aislamiento por usuario: otro usuario de la misma IP puede entrar.
+  - Desbloqueo después de 15 minutos.
+  - El login correcto reinicia el contador de fallos.
+  - Administración puede revisar los intentos y desbloquear.
+
+Ejecución local: pytest
+  5 pruebas de CP-25 aprobadas.
+  Suite completa: 171 pruebas aprobadas.
+  Entorno: Windows, Python 3.14.10, PostgreSQL 18, pytest 9.2.0.

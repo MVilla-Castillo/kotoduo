@@ -2,7 +2,7 @@
 
 Prototipo funcional (Sprints 1 y 2) del Proyecto Integrado. Cada orden avanza por las etapas de su tipo de trabajo; cada área ve su tarea actual y la siguiente; cada cambio queda en el historial.
 
-Sprint 2: ninguna orden se libera sin un diseño aceptado (Diseño sube la versión → Coordinación la valida → Ventas registra la respuesta del cliente); cualquier trabajador detiene un trabajo con un comentario y solo Coordinación o Administración lo reanudan; Coordinación marca una orden como prioritaria y la asigna a una persona del área. Los archivos de diseño se guardan en `app/media/disenos/` (no versionado) y solo se descargan con sesión iniciada.
+Sprint 2: edición de orden y ficha con auditoría (Ventas edita solo propias; Coordinación y Administración cualquiera, bloqueando el cambio de tipo en producción y la edición de órdenes terminadas); ninguna orden se libera sin un diseño aceptado (Diseño sube la versión → Coordinación la valida → Ventas registra la respuesta del cliente); cualquier trabajador detiene un trabajo con un comentario y solo Coordinación o Administración lo reanudan; Coordinación marca una orden como prioritaria y la asigna a una persona del área. El inicio de sesión se bloquea durante 15 minutos tras 5 intentos fallidos (django-axes, por usuario + IP). Los archivos de diseño se guardan en `app/media/disenos/` (no versionado) y solo se descargan con autorización por orden: Administración, Coordinación, Ventas y Diseño ven todos; Operario solo los de una orden en producción de su área; Pantalla no descarga archivos.
 
 | Carpeta | Contenido |
 |---|---|
@@ -14,23 +14,22 @@ Sprint 2: ninguna orden se libera sin un diseño aceptado (Diseño sube la versi
 
 ## Ejecutar (Windows, local)
 
-Requisitos: Python 3.13, [uv](https://docs.astral.sh/uv/). PostgreSQL portable ya inicializado en `%USERPROFILE%\.kotoduo` (ver `tools/pg.ps1`).
+Requisitos: Python 3.13+, [uv](https://docs.astral.sh/uv/) y entorno virtual principal `kotoduo/` en la raíz (con `psycopg2`). PostgreSQL portable ya inicializado en `%USERPROFILE%\.kotoduo` (ver `tools/pg.ps1`).
 
 ```powershell
 .\tools\pg.ps1 start                      # levantar PostgreSQL
 cd app
-uv venv .venv; uv pip install -r requirements.txt
 copy .env.example .env                    # completar valores (solo la primera vez)
-.venv\Scripts\python manage.py migrate
-.venv\Scripts\python manage.py seed_demo  # datos ficticios (solo crea órdenes si la base no tiene)
-.venv\Scripts\python manage.py runserver
+..\kotoduo\Scripts\python manage.py migrate
+..\kotoduo\Scripts\python manage.py seed_demo  # datos ficticios (solo crea órdenes si la base no tiene)
+..\kotoduo\Scripts\python manage.py runserver
 ```
 
 Para la disertación existe una base aparte, `kotoduo_demo`, cargada con `seed_demo` (órdenes con diseño aceptado, una por validar y otra por subir), sin tocar la base de desarrollo. Se levanta con `DEBUG=False` para que un enlace equivocado muestre la página 404 en español y no la página técnica de Django (`--insecure` sirve los archivos estáticos sin Nginx):
 
 ```powershell
 cd app; $env:DB_NAME = "kotoduo_demo"; $env:DEBUG = "False"; $env:SECURE_SSL_REDIRECT = "False"
-.venv\Scripts\python manage.py runserver 127.0.0.1:8001 --insecure
+..\kotoduo\Scripts\python manage.py runserver 127.0.0.1:8001 --insecure
 ```
 
 Abrir http://127.0.0.1:8000 (o :8001 para la demo). Usuarios demo (contraseña = `DEMO_PASSWORD` de `app/.env`): `admin`, `coordinacion`, `ventas`, `diseno`, `op_bordado`, `op_confeccion`, `op_sublimacion`, `op_impresion`, `op_grabado`, `op_terminacion`, `op_instalacion`, `pantalla`.
@@ -38,7 +37,7 @@ Abrir http://127.0.0.1:8000 (o :8001 para la demo). Usuarios demo (contraseña =
 ## Pruebas
 
 ```powershell
-cd app; .venv\Scripts\python -m pytest
+cd app; ..\kotoduo\Scripts\python -m pytest
 ```
 
 Rendimiento (CP-23) y dependencias (CP-31); resultados en `docs/evidencias/`:

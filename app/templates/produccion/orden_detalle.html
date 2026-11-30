@@ -26,7 +26,13 @@
 <div class="dos-columnas">
   <section class="tarjeta">
     <h2>Ficha de producción</h2>
-    {% include "produccion/_ficha.html" with o=orden %}
+    {% include "produccion/_ficha.html" with o=orden mostrar_diseno=puede_ver_disenos %}
+    {% if orden.estado != "terminada" %}
+      {% puede user "editar_orden" orden as puede_editar %}
+      {% if puede_editar %}
+        <p><a class="btn btn-secundario btn-bloque" href="{% url 'orden_editar' orden.codigo %}">Editar ficha</a></p>
+      {% endif %}
+    {% endif %}
   </section>
 
   <section class="tarjeta">
@@ -87,6 +93,7 @@
 
 <section class="tarjeta" id="diseno">
   <h2>Diseño</h2>
+  {% if puede_ver_disenos %}
   {% if versiones %}
     <ul class="versiones">
       {% for v in versiones %}
@@ -126,6 +133,9 @@
         {% include "produccion/_decision_diseno.html" with url=url_cliente titulo="Respuesta del cliente" aprobar="El cliente aceptó" rechazar="El cliente pidió cambios" %}
       {% else %}<p class="ayuda">Esperando la respuesta del cliente (la registra Ventas).</p>{% endif %}
     {% endif %}
+  {% endif %}
+  {% else %}
+    <p class="vacio">El archivo del diseño está disponible para las áreas que trabajan la orden.</p>
   {% endif %}
 </section>
 

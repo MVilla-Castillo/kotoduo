@@ -161,6 +161,25 @@ def orden_nueva(request):
 
 
 @login_required
+def orden_editar(request, codigo):
+    orden = get_object_or_404(Orden, codigo=codigo)
+    permisos.exigir(request.user, permisos.EDITAR_ORDEN, orden)
+    if orden.estado == Estado.TERMINADA:
+        messages.error(request, "No se puede editar una orden terminada.")
+        return redirect(orden)
+    form = OrdenForm(request.POST or None, instance=orden)
+    if request.method == "POST" and form.is_valid():
+        try:
+            services.editar_orden(orden, request.user, form.datos())
+        except ValidationError as e:
+            messages.error(request, e.messages[0])
+        else:
+            messages.success(request, f"Orden {orden.codigo} actualizada.")
+            return redirect(orden)
+    return render(request, "produccion/orden_nueva.html", {"form": form, "orden": orden})
+
+
+@login_required
 @permisos.requiere_permiso(permisos.VER_TABLERO)
 def orden_detalle(request, codigo):
     orden = get_object_or_404(
@@ -190,6 +209,7 @@ def orden_detalle(request, codigo):
         "orden": orden, "ruta": ruta, "eventos": eventos, "personas": personas, "terminar_es_mio": terminar_es_mio,
         "versiones": versiones, "diseno": diseno,
         "puede_subir_nueva": diseno is None or diseno.estado == VersionDiseno.Estado.RECHAZADA,
+        "puede_ver_disenos": permisos.puede(request.user, permisos.VER_DISENO, orden),
     })
 
 
@@ -292,7 +312,14 @@ def diseno_cliente(request, codigo):
 @login_required
 @permisos.requiere_permiso(permisos.VER_TABLERO)
 def diseno_archivo(request, pk):
-    """Entrega el archivo solo a usuarios con sesión; el disco no tiene URL pública (SEG-12)."""
-    version = get_object_or_404(VersionDiseno, pk=pk)
+    """Entrega el archivo solo a quien puede ver el diseño de esa orden (SEG-12).
+
+    No basta con tener sesión: un operario solo accede a la orden que está en su
+    área; Pantalla no descarga archivos de clientes.
+    """
+    version = get_object_or_404(
+        VersionDiseno.objects.select_related("orden__etapa_actual__area"), pk=pk
+    )
+    permisos.exigir(request.user, permisos.VER_DISENO, version.orden)
     return FileResponse(version.archivo.open("rb"), content_type=version.tipo_contenido,
                         filename=version.nombre_original)

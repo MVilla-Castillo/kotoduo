@@ -11,6 +11,7 @@ from django.core.exceptions import PermissionDenied
 from .models import ROLES_CON_AREA, Rol
 
 VER_TABLERO = "ver_tablero"
+VER_DISENO = "ver_diseno"  # descarga del archivo de diseño (SEG-12)
 CREAR_ORDEN = "crear_orden"
 EDITAR_ORDEN = "editar_orden"  # Sprint 2
 LIBERAR = "liberar"
@@ -27,6 +28,7 @@ A, C, V, D, O, P = Rol.ADMIN, Rol.COORDINACION, Rol.VENTAS, Rol.DISENO, Rol.OPER
 
 MATRIZ = {
     VER_TABLERO: {A, C, V, D, O, P},
+    VER_DISENO: {A, C, V, D, O},  # Pantalla no descarga archivos de clientes
     CREAR_ORDEN: {A, C, V},
     EDITAR_ORDEN: {A, C, V},  # Ventas: solo propias
     LIBERAR: {A, C},
@@ -53,6 +55,13 @@ def puede(usuario, accion, orden=None):
         return orden.creada_por_id == usuario.pk
     if accion == AVANZAR and usuario.rol in ROLES_CON_AREA:
         return orden.etapa_actual_id is not None and orden.etapa_actual.area_id == usuario.area_id
+    if accion == VER_DISENO and usuario.rol == Rol.OPERARIO:
+        # El operario solo ve el diseño de la orden que está en su propia área.
+        return (
+            orden.estado == "en_produccion"
+            and orden.etapa_actual_id is not None
+            and orden.etapa_actual.area_id == usuario.area_id
+        )
     return True
 
 

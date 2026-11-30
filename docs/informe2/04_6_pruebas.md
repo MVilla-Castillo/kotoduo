@@ -91,17 +91,20 @@ Las HU se trazan en la sección 3.4 y los controles SEG en la tabla 4.5.2. Los R
 
 ### 4.6.5 Resultados de ejecución del Sprint 1 y del adelanto del Sprint 2
 
-Los resultados siguientes son reales. pytest, pip-audit y OWASP ZAP se ejecutaron el 15 de noviembre de 2026, y la línea base de Locust, el 12 de noviembre sobre la versión del Sprint 1, con Python 3.13, PostgreSQL 17.11, pytest 9.2, Locust 2.47, pip-audit 2.10 y ZAP 2.17. Siguen planificados CP-25, del Sprint 2, y CP-22, CP-30 y la medición formal de CP-23, del Sprint 3; las evidencias están en `docs/evidencias/`.
+Los resultados siguientes son reales. pytest, pip-audit y OWASP ZAP se ejecutaron el 15 de noviembre de 2026, y la línea base de Locust, el 12 de noviembre sobre la versión del Sprint 1, con Python 3.13, PostgreSQL 17.11, pytest 9.2, Locust 2.47, pip-audit 2.10 y ZAP 2.17. CP-25 se implementó y ejecutó en el Sprint 2 (`tests/test_acceso.py`, 5 pruebas). Siguen planificados CP-22, CP-30 y la medición formal de CP-23, del Sprint 3; las evidencias están en `docs/evidencias/`.
 
 | Nivel | Archivo o herramienta | Casos cubiertos | Pruebas | Resultado |
 |---|---|---|---|---|
-| Unitarias | `test_permisos.py` · `test_formularios.py` | 72 combinaciones rol × acción, regla de área (C4), propias, panel · ficha (SEG-06) | 77 · 10 | Todas aprobadas |
+| Unitarias | `test_permisos.py` · `test_formularios.py` | 78 combinaciones rol × acción, regla de área (C4), acceso al diseño por orden, propias, panel · ficha (SEG-06) | 84 · 10 | Todas aprobadas |
 | Integración | `test_flujo.py` | CP-05, CP-11 a CP-16, CP-18, CP-19; restricción estado–etapa | 12 | 12 aprobadas |
 | Sistema | `test_vistas.py` | CP-01 a CP-10, CP-12, CP-13, CP-15 a CP-17, CP-32; sesión expirada en HTMX | 31 | 31 aprobadas |
-| Integración y sistema (adelanto S2) | `test_sprint2.py` | CP-26 a CP-29; versiones y rechazo con comentario, descarga solo con sesión, aviso de detenidas, carga de `seed_demo` | 16 · 7 | 23 aprobadas |
+| Integración y sistema (adelanto S2) | `test_sprint2.py` | CP-26 a CP-29; versiones y rechazo con comentario, descarga autorizada por orden, aviso de detenidas, carga de `seed_demo` | 16 · 7 | 23 aprobadas |
+| Sistema (descarga de diseños) | `test_archivos.py` | SEG-12: descarga por rol y por orden, operario solo su área en producción, Pantalla sin acceso, enlaces ocultos sin autorización | 12 | 12 aprobadas |
+| Seguridad (inicio de sesión) | `test_acceso.py` | CP-25: bloqueo tras 5 fallos, aislamiento por usuario + IP, espera de 15 min, reinicio y revisión en Administración | 5 | 5 aprobadas |
+| Integración y sistema (edición S2) | `test_edicion.py` | HU01 (T16): permisos de edición (Ventas propias vs ajenas, Coord/Admin, 403 al resto), bloqueo en terminadas y cambio de tipo en producción, ficha/fecha, auditoría y XSS | 14 | 14 aprobadas |
 | Sistema (revisión de diseño) | `test_revision.py` | Refresco que conserva la posición, bandeja por rol, historial en palabras, CSP, cookie CSRF y página 404 | 5 | 5 aprobadas |
 | Sistema (revisión UX/UI) | `test_ux.py` | Terminar trabajo ajeno como acción secundaria, columnas vacías juntas, aviso de entrega, Diseño primero, barra sin repetir, textos y escala de la pantalla del taller | 8 | 8 aprobadas |
-| Total pytest | | 24 casos (CP-01 a CP-19, CP-26 a CP-29 y CP-32) | 166 | 166 aprobadas |
+| Total pytest | | 26 casos (CP-01 a CP-19, CP-25, CP-26 a CP-29 y CP-32), edición de orden (T16) y autorización de descarga de diseños (SEG-12) | 204 | 204 aprobadas |
 | Rendimiento | Locust, CP-23 línea base | 20 usuarios, 10 min, 200 órdenes | 2.747 peticiones | 0 % de errores; ver tabla siguiente |
 | Dependencias | pip-audit, CP-31 | 6 dependencias directas fijadas | 1 ejecución | Sin vulnerabilidades: aprobado |
 | Seguridad | OWASP ZAP, CP-24 | 17 URL con sesión y `DEBUG=False`; solo GET y análisis pasivo | 2 ejecuciones | 0 altas y 0 medias tras corregir; aprobado |
