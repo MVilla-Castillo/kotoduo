@@ -107,6 +107,7 @@ El sistema corre en un PC del local con Docker. Los celulares y PC del taller en
    - `SECRET_KEY`: pegar lo que muestra `docker run --rm python:3.13-slim python -c "import secrets; print(secrets.token_urlsafe(50))"`.
    - `DB_PASSWORD`: una clave nueva. La base la toma la primera vez que parte; cambiarla después no cambia la de la base.
    - `ALLOWED_HOSTS=localhost,127.0.0.1,192.168.1.50`, con la IP del paso 2.
+   - Opcional, `WEB_CONCURRENCY`: cuántos procesos de Gunicorn atienden a la vez. Por defecto 3; como punto de partida, el doble de los núcleos del servidor más uno. Para cambiarlo después basta editarlo y repetir el `up` del paso 5, sin tocar código.
 5. Levantar el sistema y crear la cuenta del desarrollador:
 
    ```powershell
@@ -133,7 +134,7 @@ No usar `seed_demo` en el servidor real: crea usuarios de ejemplo que comparten 
 | Ver los registros | `docker compose -p kotoduo logs -f web` |
 | Detener | `docker compose -p kotoduo down`. Nunca agregar `-v`: borra la base y los diseños |
 
-Nginx sirve los archivos estáticos y pasa el resto a Gunicorn (3 procesos), que usa PostgreSQL 17. Los datos, los diseños y los registros quedan en volúmenes de Docker, y los contenedores se reinician solos si el servidor se apaga.
+Nginx sirve los archivos estáticos y pasa el resto a Gunicorn, con 3 procesos salvo que `WEB_CONCURRENCY` diga otro número, que usa PostgreSQL 17. Los datos, los diseños y los registros quedan en volúmenes de Docker, y los contenedores se reinician solos si el servidor se apaga.
 
 Pendiente antes del uso real: un certificado HTTPS propio del servidor en Nginx, instalado en los celulares de la empresa; después, quitar `SECURE_SSL_REDIRECT=False` y `COOKIES_SEGURAS=False` de `docker-compose.yml`.
 
