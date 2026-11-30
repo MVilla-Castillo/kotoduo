@@ -8,7 +8,7 @@
 
 ## Flujo de una tarea
 
-1. Tomar la tarea del tablero del proyecto en GitHub y moverla a "En curso".
+1. Avisar al otro integrante qué tarea se toma.
 2. Crear la rama desde la versión más nueva:
 
    ```powershell
@@ -21,7 +21,7 @@
 4. Correr `pytest` en local, como dice la sección 3 del README: sin `failed`.
 5. Subir la rama con `git push -u origin tarea/nombre-corto` y abrir en GitHub un pull request hacia `implementacion`. Las pruebas automáticas de GitHub (`.github/workflows/pruebas.yml`) deben pasar.
 6. El otro integrante revisa con la lista de abajo y aprueba. Nadie aprueba su propio cambio.
-7. Unir el pull request y mover la tarea a "Hecho".
+7. Unir el pull request.
 
 ## Dónde va cada cambio
 
