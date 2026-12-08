@@ -2,7 +2,7 @@
 
 Sistema web para que cada trabajo de Kotoduo avance por sus etapas sin depender de que la líder de producción esté presente.
 
-**Flujo:** Ventas registra la orden → Diseño sube el diseño → Ventas registra el OK del cliente y la orden pasa a producción → la líder asigna cada etapa a un operario → el operario la termina desde el celular en 2 toques. Cualquiera puede detener un trabajo con un motivo; solo la líder lo reanuda. Todo queda en un historial que no se puede modificar.
+**Flujo:** Ventas registra la orden → Diseño sube el diseño → Ventas registra el OK del cliente y la orden pasa a producción → la líder asigna la etapa a un operario → el operario la termina desde el celular en 2 toques y, si la siguiente es de su misma área, sigue con ella sin esperar a la líder. Cualquiera puede detener un trabajo con un motivo; solo la líder lo reanuda. Todo queda en un historial que no se puede modificar.
 
 **Tecnología:** Django 5.2, PostgreSQL 17 y HTMX. Django genera el HTML; no hay frontend que compilar.
 
