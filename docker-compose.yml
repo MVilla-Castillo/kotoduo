@@ -1,7 +1,15 @@
+x-registros: &registros
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
 services:
   db:
     image: postgres:17
     restart: unless-stopped
+    <<: *registros
     environment:
       POSTGRES_DB: ${DB_NAME}
       POSTGRES_USER: ${DB_USER}
@@ -22,6 +30,7 @@ services:
       SECURE_SSL_REDIRECT: "False"
       COOKIES_SEGURAS: "False"
     restart: unless-stopped
+    <<: *registros
     depends_on:
       db:
         condition: service_healthy
@@ -33,6 +42,7 @@ services:
   nginx:
     image: nginx:1.30-alpine
     restart: unless-stopped
+    <<: *registros
     ports:
       - "8080:80"
     volumes:
