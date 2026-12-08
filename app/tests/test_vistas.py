@@ -111,10 +111,11 @@ def test_cp13_operario_termina_su_etapa_desde_mi_area(client, usuarios, orden_en
     html = client.get(reverse("mi_area")).content.decode()
     assert orden_en_costura.codigo in html and "Embalaje (Producción)" in html
     respuesta = client.post(reverse("orden_avanzar", args=[orden_en_costura.codigo]),
-                            {"etapa": orden_en_costura.etapa_actual_id, "volver": "mi_area"})
-    assert respuesta.url == reverse("mi_area")
-    orden_en_costura.refresh_from_db()
-    assert orden_en_costura.etapa_actual.nombre == "Embalaje"
+                            {"etapa": orden_en_costura.etapa_actual_id, "volver": "mi_area"}, follow=True)
+    assert respuesta.redirect_chain[-1][0] == reverse("mi_area")
+    html = respuesta.content.decode()
+    assert f"{orden_en_costura.codigo}: etapa terminada. Sigues con: Embalaje." in html
+    assert "Confirmar: terminé Embalaje" in html
 
 
 def test_cp15_operario_de_otra_area_recibe_403(client, usuarios, orden_en_costura):
