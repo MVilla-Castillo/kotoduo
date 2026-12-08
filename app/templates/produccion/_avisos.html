@@ -1,0 +1,19 @@
+{% load permisos_tags %}
+<p class="ayuda">Se actualiza solo cada 5 segundos. Última vez: {% now "H:i:s" %}.</p>
+{% if detenidas %}
+<section class="aviso">
+  <h2>Trabajos detenidos ({{ detenidas|length }})</h2>
+  {% for o in detenidas %}
+    <a class="fila" href="{{ o.get_absolute_url }}"><strong>{{ o.codigo }}</strong> {{ o.etapa_actual.nombre }}: {{ o.motivo_detencion }}</a>
+  {% endfor %}
+</section>
+{% endif %}
+{% puede user "asignar" as puede_asignar %}
+{% if puede_asignar and cambios_pedidos %}
+<section class="tarjeta">
+  <h2>Piden cambio de operario ({{ cambios_pedidos|length }})</h2>
+  {% for o in cambios_pedidos %}
+    <a class="fila" href="{{ o.get_absolute_url }}"><strong>{{ o.codigo }}</strong> {{ o.etapa_actual.nombre }} · {{ o.asignado_a }}: {{ o.motivo_cambio }}</a>
+  {% endfor %}
+</section>
+{% endif %}

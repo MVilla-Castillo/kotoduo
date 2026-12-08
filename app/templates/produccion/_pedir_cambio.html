@@ -1,0 +1,9 @@
+<details class="confirmar">
+  <summary class="btn btn-bloque">Pedir cambio de operario</summary>
+  <form method="post" action="{% url 'orden_pedir_cambio' o.codigo %}">{% csrf_token %}
+    <input type="hidden" name="volver" value="{{ volver }}">
+    <label for="cambio-{{ o.pk }}">Motivo del cambio *</label>
+    <textarea id="cambio-{{ o.pk }}" name="motivo" rows="3" maxlength="500" required></textarea>
+    <button class="btn btn-principal btn-bloque" type="submit">Pedir cambio para {{ o.codigo }}</button>
+  </form>
+</details>

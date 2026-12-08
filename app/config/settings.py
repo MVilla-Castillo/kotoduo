@@ -87,6 +87,7 @@ LOGOUT_REDIRECT_URL = "login"
 AXES_FAILURE_LIMIT = 5
 AXES_COOLOFF_TIME = timedelta(minutes=15)
 AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
+AXES_CLIENT_IP_CALLABLE = "cuentas.signals.ip"
 AXES_RESET_ON_SUCCESS = True
 AXES_LOCKOUT_TEMPLATE = "registration/bloqueado.html"
 
@@ -123,8 +124,10 @@ LOGGING = {
     "formatters": {"simple": {"format": "{asctime} {levelname} {message}", "style": "{"}},
     "handlers": {
         "archivo": {
-            "class": "logging.FileHandler",
+            "class": "logging.handlers.RotatingFileHandler",
             "filename": LOG_DIR / "seguridad.log",
+            "maxBytes": 5 * 1024 * 1024,
+            "backupCount": 5,
             "formatter": "simple",
             "encoding": "utf-8",
         },
@@ -132,6 +135,6 @@ LOGGING = {
     },
     "loggers": {
         "seguridad": {"handlers": ["archivo", "consola"], "level": "INFO"},
-        "axes": {"handlers": ["archivo"], "level": "WARNING"},
+        "axes": {"handlers": ["archivo", "consola"], "level": "WARNING"},
     },
 }

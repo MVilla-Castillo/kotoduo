@@ -1,0 +1,14 @@
+<section class="columna">
+  <h2>Esperando diseño ({{ esperando|length }})</h2>
+  {% for o in esperando %}{% include "produccion/_tarjeta.html" %}{% empty %}<p class="vacio">Sin trabajos</p>{% endfor %}
+</section>
+{% for area, ordenes in columnas %}
+<section class="columna">
+  <h2>{{ area }} ({{ ordenes|length }})</h2>
+  {% for o in ordenes %}{% include "produccion/_tarjeta.html" %}{% empty %}<p class="vacio">Sin trabajos</p>{% endfor %}
+</section>
+{% endfor %}
+<section class="columna">
+  <h2>Terminadas recientes</h2>
+  {% for o in terminadas %}{% include "produccion/_tarjeta.html" %}{% empty %}<p class="vacio">Sin trabajos</p>{% endfor %}
+</section>

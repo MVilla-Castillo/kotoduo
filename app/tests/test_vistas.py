@@ -58,11 +58,15 @@ def test_cp04_contrasena_guardada_con_argon2id(usuarios):
     assert usuarios["ventas"].password.startswith("argon2$argon2id$")
 
 
-def test_cp25_cuenta_bloqueada_tras_5_intentos(client, usuarios):
+def test_cp25_cuenta_bloqueada_tras_5_intentos_solo_en_ese_equipo(client, usuarios):
+    taller = {"X-Real-IP": "192.168.1.20"}
+    oficina = {"X-Real-IP": "192.168.1.30"}
     for _ in range(5):
-        client.post(reverse("login"), {"username": "ventas", "password": "mala"})
-    respuesta = client.post(reverse("login"), {"username": "ventas", "password": CLAVE})
-    assert respuesta.status_code == 429 and "Cuenta bloqueada" in respuesta.content.decode()
+        client.post(reverse("login"), {"username": "ventas", "password": "mala"}, headers=taller)
+    bloqueada = client.post(reverse("login"), {"username": "ventas", "password": CLAVE}, headers=taller)
+    desde_otro_equipo = client.post(reverse("login"), {"username": "ventas", "password": CLAVE}, headers=oficina)
+    assert bloqueada.status_code == 429 and "Cuenta bloqueada" in bloqueada.content.decode()
+    assert desde_otro_equipo.status_code == 302
 
 
 def test_cp05_ventas_registra_orden(client, usuarios, tipo):
@@ -107,10 +111,11 @@ def test_cp13_operario_termina_su_etapa_desde_mi_area(client, usuarios, orden_en
     html = client.get(reverse("mi_area")).content.decode()
     assert orden_en_costura.codigo in html and "Embalaje (Producción)" in html
     respuesta = client.post(reverse("orden_avanzar", args=[orden_en_costura.codigo]),
-                            {"etapa": orden_en_costura.etapa_actual_id, "volver": "mi_area"})
-    assert respuesta.url == reverse("mi_area")
-    orden_en_costura.refresh_from_db()
-    assert orden_en_costura.etapa_actual.nombre == "Embalaje"
+                            {"etapa": orden_en_costura.etapa_actual_id, "volver": "mi_area"}, follow=True)
+    assert respuesta.redirect_chain[-1][0] == reverse("mi_area")
+    html = respuesta.content.decode()
+    assert f"{orden_en_costura.codigo}: etapa terminada. Sigues con: Embalaje." in html
+    assert "Confirmar: terminé Embalaje" in html
 
 
 def test_cp15_operario_de_otra_area_recibe_403(client, usuarios, orden_en_costura):
@@ -159,6 +164,40 @@ def test_cp20_tablero_muestra_areas_siguiente_y_detenidas(client, usuarios, orde
     assert "Sigue: Embalaje (Producción)" in html
     assert "Trabajos detenidos" in html and "Máquina en mantención" in html
     assert 'hx-trigger="every 5s"' in html
+
+
+def test_operario_pide_cambio_y_la_lider_lo_ve_aparte(client, usuarios, orden_en_costura):
+    entrar(client, usuarios["op_prod"])
+    assert "Pedir cambio de operario" in client.get(reverse("mi_area")).content.decode()
+    respuesta = client.post(reverse("orden_pedir_cambio", args=[orden_en_costura.codigo]),
+                            {"motivo": "Sigue Pedro", "volver": "mi_area"}, follow=True)
+    html = respuesta.content.decode()
+    assert respuesta.redirect_chain[-1][0] == reverse("mi_area")
+    assert "Pediste cambio de operario. Sigues a cargo hasta que la líder reasigne. Motivo: Sigue Pedro" in html and "Pedir cambio de operario" not in html
+    html = entrar(client, usuarios["lider"]).get(reverse("tablero")).content.decode()
+    assert "Piden cambio de operario (1)" in html and "Sigue Pedro" in html
+    html = client.get(orden_en_costura.get_absolute_url()).content.decode()
+    assert "op_prod pidió cambio de operario: Sigue Pedro" in html and "Reasignar" in html
+    html = entrar(client, usuarios["ventas"]).get(reverse("tablero")).content.decode()
+    assert "Piden cambio de operario" not in html
+
+
+def test_refresco_del_tablero_envia_solo_el_fragmento(client, usuarios, orden_en_costura):
+    services.detener(orden_en_costura, usuarios["op_prod"], "Máquina en mantención")
+    services.pedir_cambio(orden_en_costura, usuarios["op_prod"], "Sigue Pedro")
+    respuesta = entrar(client, usuarios["lider"]).get(reverse("tablero"), HTTP_HX_REQUEST="true")
+    html = respuesta.content.decode()
+    assert "<html" not in html and "Producción (1)" in html
+    assert '<div id="avisos" hx-swap-oob="true">' in html and "Máquina en mantención" in html
+    assert "Piden cambio de operario (1)" in html
+    assert "HX-Request" in respuesta["Vary"]
+
+
+def test_refresco_de_mi_area_envia_solo_la_cola(client, usuarios, orden_en_costura):
+    respuesta = entrar(client, usuarios["op_prod"]).get(reverse("mi_area"), HTTP_HX_REQUEST="true")
+    html = respuesta.content.decode()
+    assert "<html" not in html and "Después te toca (0)" in html
+    assert "HX-Request" in respuesta["Vary"]
 
 
 def test_mi_area_avisa_si_la_lider_cambia_el_trabajo_en_curso(

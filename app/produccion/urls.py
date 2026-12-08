@@ -12,6 +12,7 @@ urlpatterns = [
     path("ordenes/<str:codigo>/avanzar/", views.orden_avanzar, name="orden_avanzar"),
     path("ordenes/<str:codigo>/asignar/", views.orden_asignar, name="orden_asignar"),
     path("ordenes/<str:codigo>/detener/", views.orden_detener, name="orden_detener"),
+    path("ordenes/<str:codigo>/pedir-cambio/", views.orden_pedir_cambio, name="orden_pedir_cambio"),
     path("ordenes/<str:codigo>/reanudar/", views.orden_reanudar, name="orden_reanudar"),
     path("ordenes/<str:codigo>/diseno/subir/", views.diseno_subir, name="diseno_subir"),
     path("ordenes/<str:codigo>/diseno/cliente/", views.diseno_cliente, name="diseno_cliente"),

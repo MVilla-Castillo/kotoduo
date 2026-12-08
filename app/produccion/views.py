@@ -6,6 +6,7 @@ from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
+from django.views.decorators.vary import vary_on_headers
 
 from cuentas import permisos
 from cuentas.models import Rol
@@ -28,6 +29,10 @@ def con_sesion(vista):
     return revisar
 
 
+def es_refresco(request):
+    return request.headers.get("HX-Request") == "true"
+
+
 @login_required
 def inicio(request):
     if request.user.rol in (Rol.OPERARIO, Rol.DISENO):
@@ -36,6 +41,7 @@ def inicio(request):
 
 
 @con_sesion
+@vary_on_headers("HX-Request")
 def tablero(request):
     en_produccion = list(
         Orden.objects.filter(estado=Estado.EN_PRODUCCION)
@@ -46,15 +52,20 @@ def tablero(request):
     for area in Area.objects.all():
         ordenes_del_area = [orden for orden in en_produccion if orden.etapa_actual.area_id == area.id]
         columnas.append((area, ordenes_del_area))
-    return render(request, "produccion/tablero.html", {
+    plantilla = "produccion/tablero.html"
+    if es_refresco(request):
+        plantilla = "produccion/tablero_refresco.html"
+    return render(request, plantilla, {
         "esperando": Orden.objects.filter(estado=Estado.ESPERANDO_DISENO).prefetch_related("disenos"),
         "columnas": columnas,
         "terminadas": Orden.objects.filter(estado=Estado.TERMINADA).order_by("-actualizada_en")[:10],
         "detenidas": [orden for orden in en_produccion if orden.detenida],
+        "cambios_pedidos": [orden for orden in en_produccion if orden.motivo_cambio],
     })
 
 
 @con_sesion
+@vary_on_headers("HX-Request")
 def mi_area(request):
     usuario = request.user
     if usuario.rol == Rol.DISENO:
@@ -70,7 +81,10 @@ def mi_area(request):
     actual = mias[0] if mias else None
     codigo_actual = actual.codigo if actual else ""
     codigo_en_pantalla = request.GET.get("actual", codigo_actual)
-    return render(request, "produccion/mi_area.html", {
+    plantilla = "produccion/mi_area.html"
+    if es_refresco(request):
+        plantilla = "produccion/_siguientes.html"
+    return render(request, plantilla, {
         "actual": actual,
         "siguientes": mias[1:],
         "cambio": codigo_en_pantalla != codigo_actual,
@@ -133,6 +147,10 @@ def ejecutar(request, codigo, accion, *datos, exito):
         messages.success(request, f"{orden.codigo}: {exito}")
     except ValidationError as error:
         messages.error(request, error.messages[0])
+    return volver(request, orden)
+
+
+def volver(request, orden):
     if request.POST.get("volver") == "mi_area":
         return redirect("mi_area")
     return redirect(orden)
@@ -141,7 +159,16 @@ def ejecutar(request, codigo, accion, *datos, exito):
 @require_POST
 @login_required
 def orden_avanzar(request, codigo):
-    return ejecutar(request, codigo, services.avanzar, request.POST.get("etapa"), exito="etapa terminada.")
+    orden = get_object_or_404(Orden, codigo=codigo)
+    try:
+        orden = services.avanzar(orden, request.user, request.POST.get("etapa"))
+        mensaje = f"{orden.codigo}: etapa terminada."
+        if orden.asignado_a_id == request.user.pk:
+            mensaje += f" Sigues con: {orden.etapa_actual.nombre}."
+        messages.success(request, mensaje)
+    except ValidationError as error:
+        messages.error(request, error.messages[0])
+    return volver(request, orden)
 
 
 @require_POST
@@ -156,6 +183,13 @@ def orden_asignar(request, codigo):
 @login_required
 def orden_detener(request, codigo):
     return ejecutar(request, codigo, services.detener, request.POST.get("motivo"), exito="trabajo detenido.")
+
+
+@require_POST
+@login_required
+def orden_pedir_cambio(request, codigo):
+    exito = "pediste el cambio de operario. La líder lo verá en el tablero."
+    return ejecutar(request, codigo, services.pedir_cambio, request.POST.get("motivo"), exito=exito)
 
 
 @require_POST

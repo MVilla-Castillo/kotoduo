@@ -10,6 +10,7 @@ ASIGNAR = "asignar"
 AVANZAR = "avanzar"
 DETENER = "detener"
 REANUDAR = "reanudar"
+PEDIR_CAMBIO = "pedir_cambio"
 ADMINISTRAR = "administrar"
 
 MATRIZ = {
@@ -21,6 +22,7 @@ MATRIZ = {
     AVANZAR: {Rol.ADMIN, Rol.LIDER, Rol.OPERARIO},
     DETENER: {Rol.ADMIN, Rol.LIDER, Rol.VENTAS, Rol.DISENO, Rol.OPERARIO},
     REANUDAR: {Rol.LIDER},
+    PEDIR_CAMBIO: {Rol.OPERARIO},
     ADMINISTRAR: {Rol.ADMIN},
 }
 
