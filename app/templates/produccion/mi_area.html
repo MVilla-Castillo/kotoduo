@@ -15,7 +15,7 @@
       {% include "produccion/_terminar.html" with o=actual volver="mi_area" %}
       {% include "produccion/_detener.html" with o=actual volver="mi_area" %}
       {% if actual.motivo_cambio %}
-        <p class="mensaje">Pediste cambio de operario: {{ actual.motivo_cambio }}. Sigues a cargo hasta que la líder reasigne.</p>
+        <p class="mensaje">Pediste cambio de operario. Sigues a cargo hasta que la líder reasigne. Motivo: {{ actual.motivo_cambio }}</p>
       {% else %}
         {% include "produccion/_pedir_cambio.html" with o=actual volver="mi_area" %}
       {% endif %}

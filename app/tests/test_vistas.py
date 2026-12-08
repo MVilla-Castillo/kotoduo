@@ -174,7 +174,7 @@ def test_operario_pide_cambio_y_la_lider_lo_ve_aparte(client, usuarios, orden_en
                             {"motivo": "Sigue Pedro", "volver": "mi_area"}, follow=True)
     html = respuesta.content.decode()
     assert respuesta.redirect_chain[-1][0] == reverse("mi_area")
-    assert "Pediste cambio de operario: Sigue Pedro" in html and "Pedir cambio de operario" not in html
+    assert "Pediste cambio de operario. Sigues a cargo hasta que la líder reasigne. Motivo: Sigue Pedro" in html and "Pedir cambio de operario" not in html
     html = entrar(client, usuarios["lider"]).get(reverse("tablero")).content.decode()
     assert "Piden cambio de operario (1)" in html and "Sigue Pedro" in html
     html = client.get(orden_en_costura.get_absolute_url()).content.decode()
