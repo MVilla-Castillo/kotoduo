@@ -166,6 +166,23 @@ def test_cp20_tablero_muestra_areas_siguiente_y_detenidas(client, usuarios, orde
     assert 'hx-trigger="every 5s"' in html
 
 
+
+def test_operario_pide_cambio_y_la_lider_lo_ve_aparte(client, usuarios, orden_en_costura):
+    entrar(client, usuarios["op_prod"])
+    assert "Pedir cambio de operario" in client.get(reverse("mi_area")).content.decode()
+    respuesta = client.post(reverse("orden_pedir_cambio", args=[orden_en_costura.codigo]),
+                            {"motivo": "Sigue Pedro", "volver": "mi_area"}, follow=True)
+    html = respuesta.content.decode()
+    assert respuesta.redirect_chain[-1][0] == reverse("mi_area")
+    assert "Pediste cambio de operario: Sigue Pedro" in html and "Pedir cambio de operario" not in html
+    html = entrar(client, usuarios["lider"]).get(reverse("tablero")).content.decode()
+    assert "Piden cambio de operario (1)" in html and "Sigue Pedro" in html
+    html = client.get(orden_en_costura.get_absolute_url()).content.decode()
+    assert "op_prod pidió cambio de operario: Sigue Pedro" in html and "Reasignar" in html
+    html = entrar(client, usuarios["ventas"]).get(reverse("tablero")).content.decode()
+    assert "Piden cambio de operario" not in html
+
+
 def test_mi_area_avisa_si_la_lider_cambia_el_trabajo_en_curso(
     client, usuarios, orden_en_costura, datos_orden, aceptar_diseno
 ):

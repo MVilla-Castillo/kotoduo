@@ -51,6 +51,7 @@ def tablero(request):
         "columnas": columnas,
         "terminadas": Orden.objects.filter(estado=Estado.TERMINADA).order_by("-actualizada_en")[:10],
         "detenidas": [orden for orden in en_produccion if orden.detenida],
+        "cambios_pedidos": [orden for orden in en_produccion if orden.motivo_cambio],
     })
 
 
@@ -169,6 +170,13 @@ def orden_asignar(request, codigo):
 @login_required
 def orden_detener(request, codigo):
     return ejecutar(request, codigo, services.detener, request.POST.get("motivo"), exito="trabajo detenido.")
+
+
+@require_POST
+@login_required
+def orden_pedir_cambio(request, codigo):
+    exito = "pediste el cambio de operario. La líder lo verá en el tablero."
+    return ejecutar(request, codigo, services.pedir_cambio, request.POST.get("motivo"), exito=exito)
 
 
 @require_POST

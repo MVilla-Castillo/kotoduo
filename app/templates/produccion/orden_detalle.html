@@ -20,6 +20,9 @@
   {% endif %}
 </section>
 {% endif %}
+{% if orden.motivo_cambio %}
+<p class="mensaje">{{ orden.asignado_a }} pidió cambio de operario: {{ orden.motivo_cambio }}</p>
+{% endif %}
 
 <div class="dos-columnas">
   <section class="tarjeta">
@@ -58,6 +61,7 @@
     {% if orden.estado == "en_produccion" and not orden.detenida %}
       {% puede user "detener" orden as puede_detener %}
       {% if puede_detener %}{% include "produccion/_detener.html" with o=orden %}{% endif %}
+      {% if orden.asignado_a == user and not orden.motivo_cambio %}{% include "produccion/_pedir_cambio.html" with o=orden %}{% endif %}
     {% endif %}
   </section>
 </div>
