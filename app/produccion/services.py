@@ -143,6 +143,7 @@ def asignar(orden, usuario, operario_id, prioritaria=False):
         raise ValidationError("Elija un operario del área de la etapa actual.")
     antes = orden.asignado_a
     orden.asignado_a = operario
+    orden.motivo_cambio = ""
     if prioritaria:
         orden.prioritaria = True
     orden.save()
@@ -168,11 +169,29 @@ def avanzar(orden, usuario, etapa_vista_id):
     orden.etapa_actual = destino
     if not sigue_en_la_orden(antes, destino):
         orden.asignado_a = None
+        orden.motivo_cambio = ""
     if destino is None:
         orden.estado = Estado.TERMINADA
     orden.save()
     detalle = {"Asignada a": f"{como_texto(antes)} → {como_texto(orden.asignado_a)}"}
     registrar(orden, usuario, Accion.AVANZADA if destino else Accion.TERMINADA, detalle, origen, destino)
+    return orden
+
+
+@transaction.atomic
+def pedir_cambio(orden, usuario, motivo):
+    orden = bloquear(orden)
+    permisos.exigir(usuario, permisos.PEDIR_CAMBIO, orden)
+    if orden.estado != Estado.EN_PRODUCCION or orden.asignado_a_id != usuario.pk:
+        raise ValidationError("Este trabajo no está asignado a usted.")
+    if orden.motivo_cambio:
+        raise ValidationError("Ya pidió el cambio de operario para este trabajo.")
+    motivo = (motivo or "").strip()
+    if not motivo:
+        raise ValidationError("Escriba por qué pide el cambio de operario.")
+    orden.motivo_cambio = motivo
+    orden.save()
+    registrar(orden, usuario, Accion.CAMBIO_PEDIDO, {"Motivo": motivo}, orden.etapa_actual)
     return orden
 
 

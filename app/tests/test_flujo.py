@@ -110,6 +110,47 @@ def test_ultima_etapa_termina_la_orden_y_la_deja_sin_asignar(orden_en_costura, u
     assert orden.eventos.last().detalle == {"Asignada a": "op_prod → —"}
 
 
+def test_operario_pide_cambio_y_sigue_asignado(orden_en_costura, usuarios):
+    services.pedir_cambio(orden_en_costura, usuarios["op_prod"], "Sigue Pedro, yo salgo a las 14:00")
+    orden_en_costura.refresh_from_db()
+    assert orden_en_costura.motivo_cambio == "Sigue Pedro, yo salgo a las 14:00"
+    assert orden_en_costura.asignado_a == usuarios["op_prod"]
+    evento = orden_en_costura.eventos.last()
+    assert (evento.accion, evento.usuario) == (Accion.CAMBIO_PEDIDO, usuarios["op_prod"])
+    assert evento.detalle == {"Motivo": "Sigue Pedro, yo salgo a las 14:00"}
+
+
+def test_pedir_cambio_exige_motivo_y_ser_el_asignado(orden_en_costura, usuarios):
+    with pytest.raises(ValidationError):
+        services.pedir_cambio(orden_en_costura, usuarios["op_prod"], "   ")
+    with pytest.raises(ValidationError):
+        services.pedir_cambio(orden_en_costura, usuarios["op_prod2"], "No es mío")
+    for nombre in ("lider", "ventas"):
+        with pytest.raises(PermissionDenied):
+            services.pedir_cambio(orden_en_costura, usuarios[nombre], "Cambio")
+    services.pedir_cambio(orden_en_costura, usuarios["op_prod"], "Cambio")
+    with pytest.raises(ValidationError):
+        services.pedir_cambio(orden_en_costura, usuarios["op_prod"], "Otra vez")
+
+
+def test_reasignar_responde_el_pedido(orden_en_costura, usuarios):
+    services.pedir_cambio(orden_en_costura, usuarios["op_prod"], "Sigue Pedro")
+    services.asignar(orden_en_costura, usuarios["lider"], usuarios["op_prod2"].pk)
+    orden_en_costura.refresh_from_db()
+    assert (orden_en_costura.asignado_a, orden_en_costura.motivo_cambio) == (usuarios["op_prod2"], "")
+
+
+def test_pedido_sigue_mientras_el_operario_sigue_asignado(orden_en_costura, usuarios):
+    orden = orden_en_costura
+    services.pedir_cambio(orden, usuarios["op_prod"], "Sigue Pedro")
+    services.avanzar(orden, usuarios["op_prod"], orden.etapa_actual_id)
+    orden.refresh_from_db()
+    assert (orden.asignado_a, orden.motivo_cambio) == (usuarios["op_prod"], "Sigue Pedro")
+    services.avanzar(orden, usuarios["op_prod"], orden.etapa_actual_id)
+    orden.refresh_from_db()
+    assert (orden.estado, orden.asignado_a, orden.motivo_cambio) == (Estado.TERMINADA, None, "")
+
+
 def test_operario_solo_termina_lo_asignado(orden_en_costura, usuarios):
     with pytest.raises(ValidationError):
         services.avanzar(orden_en_costura, usuarios["op_prod2"], orden_en_costura.etapa_actual_id)
