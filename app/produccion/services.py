@@ -35,6 +35,12 @@ def operarios_del_area(area_id):
     return Usuario.objects.filter(is_active=True, rol=Rol.OPERARIO, area_id=area_id)
 
 
+def sigue_en_la_orden(operario, etapa):
+    if operario is None or etapa is None:
+        return False
+    return operarios_del_area(etapa.area_id).filter(pk=operario.pk).exists()
+
+
 @transaction.atomic
 def crear_orden(usuario, datos):
     permisos.exigir(usuario, permisos.CREAR_ORDEN)
@@ -158,12 +164,15 @@ def avanzar(orden, usuario, etapa_vista_id):
         raise ValidationError("Esta etapa no está asignada a usted.")
     origen = orden.etapa_actual
     destino = origen.siguiente()
+    antes = orden.asignado_a
     orden.etapa_actual = destino
-    orden.asignado_a = None
+    if not sigue_en_la_orden(antes, destino):
+        orden.asignado_a = None
     if destino is None:
         orden.estado = Estado.TERMINADA
     orden.save()
-    registrar(orden, usuario, Accion.AVANZADA if destino else Accion.TERMINADA, None, origen, destino)
+    detalle = {"Asignada a": f"{como_texto(antes)} → {como_texto(orden.asignado_a)}"}
+    registrar(orden, usuario, Accion.AVANZADA if destino else Accion.TERMINADA, detalle, origen, destino)
     return orden
 
 
