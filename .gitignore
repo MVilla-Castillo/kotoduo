@@ -16,6 +16,7 @@ ev.2/
 ev.3/
 entrega/
 .env
+deploy/db.env
 *.log
 
 # Documentación del proyecto: solo en local

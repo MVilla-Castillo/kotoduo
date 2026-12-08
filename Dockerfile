@@ -7,4 +7,4 @@ COPY app/ .
 RUN useradd --create-home kotoduo && mkdir -p media logs staticfiles && chown -R kotoduo media logs staticfiles
 USER kotoduo
 EXPOSE 8000
-CMD ["sh", "-c", "python manage.py migrate --noinput && python manage.py collectstatic --noinput && gunicorn config.wsgi -b 0.0.0.0:8000 --access-logfile -"]
+CMD ["sh", "-c", "python manage.py collectstatic --noinput && gunicorn config.wsgi -b 0.0.0.0:8000 --access-logfile -"]

@@ -107,22 +107,25 @@ El sistema corre en el servidor Linux del local con Docker. Los celulares y PC d
    git clone https://github.com/MVilla-Castillo/kotoduo.git
    cd kotoduo
    cp app/.env.example app/.env
+   cp deploy/db.env.example deploy/db.env
    ```
 
 4. Abrir `app/.env` con `nano app/.env` y completar:
    - `SECRET_KEY`: pegar lo que muestra `python3 -c "import secrets; print(secrets.token_urlsafe(50))"`.
-   - `DB_PASSWORD`: una clave nueva. La base la toma la primera vez que parte; cambiarla después no cambia la de la base.
+   - `DB_USER=kotoduo_app` y `DB_PASSWORD` con una clave nueva: es el usuario con que la aplicación entra a la base.
    - `ALLOWED_HOSTS=localhost,127.0.0.1,192.168.1.50`, con la IP del paso 2.
    - Opcional, `WEB_CONCURRENCY`: cuántos procesos de Gunicorn atienden a la vez. Por defecto 3; como punto de partida, el doble de los núcleos del servidor más uno. Para cambiarlo después basta editarlo y repetir el `up` del paso 5, sin tocar código.
+
+   Abrir `deploy/db.env` con `nano deploy/db.env` y poner en `DB_ADMIN_PASSWORD` otra clave distinta: es el usuario dueño de la base, que solo usan las migraciones. La base toma las dos claves la primera vez que parte; cambiarlas después no cambia las de la base.
 5. Levantar el sistema y crear la cuenta del desarrollador:
 
    ```bash
-   sudo docker compose --env-file app/.env -p kotoduo up --build -d
+   sudo docker compose --env-file app/.env --env-file deploy/db.env -p kotoduo up --build -d
    sudo docker compose -p kotoduo ps
    sudo docker compose -p kotoduo exec web python manage.py createsuperuser
    ```
 
-   `ps` debe mostrar `db`, `web` y `nginx` en estado `Up`. Docker abre el puerto 8080 por su cuenta: no hace falta tocar el firewall. El router no debe redirigir ese puerto a internet.
+   `ps` debe mostrar `db`, `web` y `nginx` en estado `Up`; `migrar` aplica las migraciones y termina. Docker abre el puerto 8080 por su cuenta: no hace falta tocar el firewall. El router no debe redirigir ese puerto a internet.
 6. Iniciar sesión en `http://192.168.1.50:8080` con la cuenta del paso 5 y, en **Administración**, crear las áreas, los tipos de trabajo con sus etapas y un usuario por trabajador, con su rol y, si es operario, su área. Crear también la cuenta de Administración de la empresa: la del paso 5 es solo del desarrollador.
 7. En cada celular, conectarse al Wi-Fi del local, abrir `http://192.168.1.50:8080` y elegir «Agregar a pantalla de inicio».
 
@@ -134,7 +137,7 @@ No usar `seed_demo` en el servidor real: crea usuarios de ejemplo que comparten 
 | Ver los registros | `sudo docker compose -p kotoduo logs -f web` |
 | Detener | `sudo docker compose -p kotoduo down`. Nunca agregar `-v`: borra la base y los diseños |
 
-Nginx sirve los archivos estáticos y pasa el resto a Gunicorn, con 3 procesos salvo que `WEB_CONCURRENCY` diga otro número, que usa PostgreSQL 17. Los datos, los diseños y los registros quedan en volúmenes de Docker. Docker corre como servicio del sistema y `restart: unless-stopped` vuelve a levantar los contenedores cada vez que el servidor parte.
+Nginx sirve los archivos estáticos y pasa el resto a Gunicorn, con 3 procesos salvo que `WEB_CONCURRENCY` diga otro número, que usa PostgreSQL 17. Los datos, los diseños y los registros quedan en volúmenes de Docker. La aplicación entra a PostgreSQL con un usuario que solo lee y escribe filas: no puede crear ni borrar tablas, vaciar tablas ni desactivar triggers. Docker guarda hasta 30 MB de registros por contenedor y `seguridad.log` rota a los 5 MB, con 5 copias. Docker corre como servicio del sistema y `restart: unless-stopped` vuelve a levantar los contenedores cada vez que el servidor parte.
 
 Pendiente antes del uso real: un certificado HTTPS propio del servidor en Nginx, instalado en los celulares de la empresa; después, quitar `SECURE_SSL_REDIRECT=False` y `COOKIES_SEGURAS=False` de `docker-compose.yml`.
 
