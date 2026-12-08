@@ -20,8 +20,16 @@
   {% endif %}
 </section>
 {% endif %}
+{% puede user "asignar" orden as puede_asignar %}
 {% if orden.motivo_cambio %}
-<p class="mensaje">{{ orden.asignado_a }} pidió cambio de operario: {{ orden.motivo_cambio }}</p>
+<section class="mensaje">
+  <p>{{ orden.asignado_a }} pidió cambio de operario: {{ orden.motivo_cambio }}</p>
+  {% if puede_asignar %}
+    <form method="post" action="{% url 'orden_mantener' orden.codigo %}">{% csrf_token %}
+      <button class="btn" type="submit">Mantener a {{ orden.asignado_a }}</button>
+    </form>
+  {% endif %}
+</section>
 {% endif %}
 
 <div class="dos-columnas">
@@ -50,12 +58,18 @@
       <form method="post" action="{% url 'orden_asignar' orden.codigo %}">{% csrf_token %}
         <label for="operario">Asignar {{ orden.etapa_actual.nombre }} a</label>
         <select id="operario" name="operario" required>
+          {% if not orden.asignado_a %}<option value="">Elija un operario</option>{% endif %}
           {% for p in operarios %}<option value="{{ p.pk }}"{% if p == orden.asignado_a %} selected{% endif %}>{{ p }}</option>
           {% empty %}<option value="">Sin operarios en {{ orden.etapa_actual.area }}</option>{% endfor %}
         </select>
-        {% if not orden.prioritaria %}<label class="casilla"><input type="checkbox" name="prioritaria" value="1"> Marcar como prioritaria</label>{% endif %}
         {% if orden.asignado_a %}<button class="btn btn-bloque" type="submit">Reasignar</button>
         {% else %}<button class="btn btn-principal btn-bloque" type="submit">Asignar</button>{% endif %}
+      </form>
+    {% endif %}
+    {% if puede_asignar and orden.estado != "terminada" %}
+      <form method="post" action="{% url 'orden_prioridad' orden.codigo %}">{% csrf_token %}
+        {% if orden.prioritaria %}<button class="btn btn-bloque" type="submit" name="prioritaria" value="0">Quitar prioridad</button>
+        {% else %}<button class="btn btn-bloque" type="submit" name="prioritaria" value="1">Marcar como prioritaria</button>{% endif %}
       </form>
     {% endif %}
     {% if orden.estado == "en_produccion" and not orden.detenida %}
@@ -89,14 +103,21 @@
     {% endif %}
     {% puede user "aceptar_diseno" orden as puede_aceptar %}
     {% if puede_aceptar and diseno.estado == "esperando" %}
-      <form method="post" action="{% url 'diseno_cliente' orden.codigo %}">{% csrf_token %}
-        <label for="comentario">Respuesta del cliente</label>
-        <textarea id="comentario" name="comentario" rows="2" maxlength="1000" placeholder="Comentario (obligatorio si pide cambios)"></textarea>
-        <div class="botones">
-          <button class="btn btn-exito" type="submit" name="decision" value="aceptar">El cliente aceptó: pasa a producción</button>
-          <button class="btn" type="submit" name="decision" value="cambios">El cliente pidió cambios</button>
-        </div>
-      </form>
+      <h3>Respuesta del cliente</h3>
+      <details class="confirmar">
+        <summary class="btn btn-exito btn-bloque">El cliente aceptó</summary>
+        <form method="post" action="{% url 'diseno_cliente' orden.codigo %}">{% csrf_token %}
+          <button class="btn btn-exito btn-bloque" type="submit" name="decision" value="aceptar">Confirmar: pasa a producción</button>
+        </form>
+      </details>
+      <details class="confirmar">
+        <summary class="btn btn-bloque">El cliente pidió cambios</summary>
+        <form method="post" action="{% url 'diseno_cliente' orden.codigo %}">{% csrf_token %}
+          <label for="comentario">¿Qué cambios pidió? *</label>
+          <textarea id="comentario" name="comentario" rows="2" maxlength="1000" required></textarea>
+          <button class="btn btn-bloque" type="submit" name="decision" value="cambios">Devolver a Diseño</button>
+        </form>
+      </details>
     {% endif %}
   {% endif %}
 </section>

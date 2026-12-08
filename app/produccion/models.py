@@ -25,6 +25,8 @@ class Area(models.Model):
 class TipoTrabajo(models.Model):
     nombre = models.CharField(max_length=80, unique=True)
     activo = models.BooleanField(default=True)
+    tecnica = models.CharField("técnica habitual", max_length=80, blank=True)
+    datos_ficha = models.TextField("datos de la ficha", blank=True)
 
     class Meta:
         ordering = ["nombre"]
@@ -33,6 +35,10 @@ class TipoTrabajo(models.Model):
 
     def __str__(self):
         return self.nombre
+
+    def ficha_inicial(self):
+        datos = [linea.strip().rstrip(":") for linea in self.datos_ficha.splitlines() if linea.strip()]
+        return "\n".join(f"{dato}: " for dato in datos)
 
 
 class Etapa(models.Model):
@@ -219,6 +225,8 @@ class Evento(models.Model):
         DETENIDA = "detenida", "Detenida"
         REANUDADA = "reanudada", "Reanudada"
         CAMBIO_PEDIDO = "cambio_pedido", "Cambio de operario pedido"
+        CAMBIO_RECHAZADO = "cambio_rechazado", "Cambio de operario rechazado"
+        PRIORIDAD = "prioridad", "Prioridad cambiada"
 
     orden = models.ForeignKey(Orden, on_delete=models.PROTECT, related_name="eventos")
     usuario = models.ForeignKey(USUARIO, on_delete=models.PROTECT, related_name="eventos")

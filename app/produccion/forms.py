@@ -18,8 +18,10 @@ def leer_ficha(texto):
     for numero, linea in enumerate(lineas, 1):
         dato, separador, valor = linea.partition(":")
         dato, valor = dato.strip(), valor.strip()
-        if not separador or not dato or not valor:
+        if not separador or not dato:
             raise ValidationError(f"Línea {numero}: use el formato «dato: valor».")
+        if not valor:
+            raise ValidationError(f"Línea {numero}: complete «{dato}» o borre la línea.")
         if len(dato) > MAX_DATO or len(valor) > MAX_VALOR:
             raise ValidationError(f"Línea {numero}: dato hasta {MAX_DATO} y valor hasta {MAX_VALOR} caracteres.")
         if dato in ficha:

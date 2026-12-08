@@ -31,8 +31,24 @@ def como_texto(valor):
     return str(valor)
 
 
+UNICA_PERSONA = " (única persona del área)"
+
+
+def operarios_activos():
+    return Usuario.objects.filter(is_active=True, rol=Rol.OPERARIO).order_by("username")
+
+
 def operarios_del_area(area_id):
-    return Usuario.objects.filter(is_active=True, rol=Rol.OPERARIO, area_id=area_id)
+    return operarios_activos().filter(area_id=area_id)
+
+
+def unico_operario(etapa):
+    if etapa is None:
+        return None
+    operarios = list(operarios_del_area(etapa.area_id)[:2])
+    if len(operarios) == 1:
+        return operarios[0]
+    return None
 
 
 def sigue_en_la_orden(operario, etapa):
@@ -87,7 +103,7 @@ def subir_diseno(orden, usuario, archivo):
     if orden.estado != Estado.ESPERANDO_DISENO:
         raise ValidationError("El diseño solo se cambia antes de que la orden pase a producción.")
     if orden.disenos.filter(estado__in=VersionDiseno.ABIERTAS).exists():
-        raise ValidationError("Ya hay una versión esperando al cliente o aceptada.")
+        raise ValidationError("Ya hay una versión esperando al cliente o aceptada. Espere la respuesta del cliente.")
     if not archivo:
         raise ValidationError("Seleccione un archivo.")
     validar_archivo_diseno(archivo)
@@ -105,7 +121,7 @@ def respuesta_cliente(orden, usuario, aceptado, comentario=""):
     permisos.exigir(usuario, permisos.ACEPTAR_DISENO, orden)
     version = orden.disenos.filter(estado=VersionDiseno.Estado.ESPERANDO).first()
     if version is None or orden.estado != Estado.ESPERANDO_DISENO:
-        raise ValidationError("No hay un diseño esperando la respuesta del cliente.")
+        raise ValidationError("No hay un diseño esperando la respuesta del cliente. Diseño debe subir una versión.")
     comentario = (comentario or "").strip()
     if not aceptado and not comentario:
         raise ValidationError("Escriba qué cambios pidió el cliente.")
@@ -122,16 +138,19 @@ def respuesta_cliente(orden, usuario, aceptado, comentario=""):
 def pasar_a_produccion(orden, usuario):
     primera = orden.tipo.etapas.first()
     if primera is None:
-        raise ValidationError("El tipo de trabajo no tiene etapas configuradas.")
+        raise ValidationError("El tipo de trabajo no tiene etapas. Pida a Administración que configure la ruta.")
     orden.estado = Estado.EN_PRODUCCION
     orden.etapa_actual = primera
-    orden.asignado_a = None
+    orden.asignado_a = unico_operario(primera)
     orden.save()
-    registrar(orden, usuario, Accion.A_PRODUCCION, {"Estado": "Esperando diseño → En producción"}, None, primera)
+    detalle = {"Estado": "Esperando diseño → En producción"}
+    if orden.asignado_a:
+        detalle["Asignada a"] = f"{orden.asignado_a}{UNICA_PERSONA}"
+    registrar(orden, usuario, Accion.A_PRODUCCION, detalle, None, primera)
 
 
 @transaction.atomic
-def asignar(orden, usuario, operario_id, prioritaria=False):
+def asignar(orden, usuario, operario_id):
     orden = bloquear(orden)
     permisos.exigir(usuario, permisos.ASIGNAR, orden)
     if orden.estado != Estado.EN_PRODUCCION:
@@ -144,11 +163,23 @@ def asignar(orden, usuario, operario_id, prioritaria=False):
     antes = orden.asignado_a
     orden.asignado_a = operario
     orden.motivo_cambio = ""
-    if prioritaria:
-        orden.prioritaria = True
     orden.save()
-    detalle = {"Asignada a": f"{como_texto(antes)} → {operario}", "Prioritaria": "Sí" if orden.prioritaria else "No"}
+    detalle = {"Asignada a": f"{como_texto(antes)} → {operario}"}
     registrar(orden, usuario, Accion.ASIGNADA, detalle, orden.etapa_actual)
+    return orden
+
+
+@transaction.atomic
+def cambiar_prioridad(orden, usuario, prioritaria):
+    orden = bloquear(orden)
+    permisos.exigir(usuario, permisos.ASIGNAR, orden)
+    if orden.estado == Estado.TERMINADA:
+        raise ValidationError("Una orden terminada no cambia de prioridad.")
+    if orden.prioritaria != prioritaria:
+        orden.prioritaria = prioritaria
+        orden.save()
+        cambio = "No → Sí" if prioritaria else "Sí → No"
+        registrar(orden, usuario, Accion.PRIORIDAD, {"Prioritaria": cambio}, orden.etapa_actual)
     return orden
 
 
@@ -162,18 +193,21 @@ def avanzar(orden, usuario, etapa_vista_id):
     if orden.detenida:
         raise ValidationError("La orden está detenida. La líder de producción debe reanudarla.")
     if usuario.rol == Rol.OPERARIO and orden.asignado_a_id != usuario.pk:
-        raise ValidationError("Esta etapa no está asignada a usted.")
+        raise ValidationError("Esta etapa no está asignada a usted. Pida a la líder que se la asigne.")
     origen = orden.etapa_actual
     destino = origen.siguiente()
     antes = orden.asignado_a
     orden.etapa_actual = destino
+    nota = ""
     if not sigue_en_la_orden(antes, destino):
-        orden.asignado_a = None
+        orden.asignado_a = unico_operario(destino)
         orden.motivo_cambio = ""
+        if orden.asignado_a:
+            nota = UNICA_PERSONA
     if destino is None:
         orden.estado = Estado.TERMINADA
     orden.save()
-    detalle = {"Asignada a": f"{como_texto(antes)} → {como_texto(orden.asignado_a)}"}
+    detalle = {"Asignada a": f"{como_texto(antes)} → {como_texto(orden.asignado_a)}{nota}"}
     registrar(orden, usuario, Accion.AVANZADA if destino else Accion.TERMINADA, detalle, origen, destino)
     return orden
 
@@ -192,6 +226,19 @@ def pedir_cambio(orden, usuario, motivo):
     orden.motivo_cambio = motivo
     orden.save()
     registrar(orden, usuario, Accion.CAMBIO_PEDIDO, {"Motivo": motivo}, orden.etapa_actual)
+    return orden
+
+
+@transaction.atomic
+def mantener_asignacion(orden, usuario):
+    orden = bloquear(orden)
+    permisos.exigir(usuario, permisos.ASIGNAR, orden)
+    if not orden.motivo_cambio:
+        raise ValidationError("No hay un pedido de cambio de operario pendiente.")
+    detalle = {"Motivo del pedido": orden.motivo_cambio, "Sigue a cargo": str(orden.asignado_a)}
+    orden.motivo_cambio = ""
+    orden.save()
+    registrar(orden, usuario, Accion.CAMBIO_RECHAZADO, detalle, orden.etapa_actual)
     return orden
 
 

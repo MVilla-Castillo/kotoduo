@@ -91,6 +91,7 @@ input, select, textarea { width: 100%; min-height: var(--toque); padding: 8px; f
 .fila { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-height: var(--toque); padding: 8px 0;
   border-bottom: 1px solid var(--borde); color: var(--texto); text-decoration: none; }
 .fila strong { color: var(--azul); }
+.fila > .botones { flex-basis: 100%; margin-top: 4px; }
 .etapa { font-weight: 600; color: var(--azul-oscuro); }
 
 .ficha { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; }

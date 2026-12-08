@@ -1,0 +1,4 @@
+{% include "produccion/_siguientes.html" %}
+<div id="aviso-cambio" hx-swap-oob="true">
+  {% if cambio %}<p class="aviso"><a href="{% url 'mi_area' %}">Sus trabajos cambiaron. Toque aquí para actualizar.</a></p>{% endif %}
+</div>

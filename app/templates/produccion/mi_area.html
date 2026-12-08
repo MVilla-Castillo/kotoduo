@@ -3,30 +3,27 @@
 {% block contenido %}
 <h1>Hola, {{ user.first_name|default:user.username }}</h1>
 <p class="ayuda">Área {{ user.area }}. Esta pantalla se actualiza sola.</p>
+<div id="aviso-cambio"></div>
 <section class="tarjeta destacada">
   <h2>En curso</h2>
   {% if actual %}
     <p class="grande"><a href="{{ actual.get_absolute_url }}">{{ actual.codigo }}</a> · {{ actual.etapa_actual.nombre }}
       {% if actual.prioritaria %}<span class="chip chip-azul">Prioritaria</span>{% endif %}</p>
     <p>Después va a: <strong>{{ actual.etapa_actual.siguiente|default:"Terminada" }}</strong></p>
-    {% if actual.detenida %}
-      <p class="aviso">Detenida: {{ actual.motivo_detencion }}. Espera a que la líder de producción la reanude.</p>
+    {% include "produccion/_terminar.html" with o=actual %}
+    {% include "produccion/_detener.html" with o=actual %}
+    {% if actual.motivo_cambio %}
+      <p class="mensaje">Pidió cambio de operario. Sigue a cargo hasta que la líder reasigne. Motivo: {{ actual.motivo_cambio }}</p>
     {% else %}
-      {% include "produccion/_terminar.html" with o=actual volver="mi_area" %}
-      {% include "produccion/_detener.html" with o=actual volver="mi_area" %}
-      {% if actual.motivo_cambio %}
-        <p class="mensaje">Pediste cambio de operario. Sigues a cargo hasta que la líder reasigne. Motivo: {{ actual.motivo_cambio }}</p>
-      {% else %}
-        {% include "produccion/_pedir_cambio.html" with o=actual volver="mi_area" %}
-      {% endif %}
+      {% include "produccion/_pedir_cambio.html" with o=actual %}
     {% endif %}
     <h3>Ficha</h3>
     {% include "produccion/_ficha.html" with o=actual %}
   {% else %}
-    <p class="vacio">No tienes trabajos asignados. La líder de producción te asignará el siguiente.</p>
+    <p class="vacio">No tiene trabajos para avanzar. La líder de producción le asignará el siguiente.</p>
   {% endif %}
 </section>
-<div id="siguientes" hx-get="{% url 'mi_area' %}?actual={{ actual.codigo|default:'' }}" hx-trigger="every 5s">
+<div id="siguientes" hx-get="{% url 'mi_area' %}?actual={{ firma|urlencode }}" hx-trigger="every 5s">
   {% include "produccion/_siguientes.html" %}
 </div>
 {% endblock %}

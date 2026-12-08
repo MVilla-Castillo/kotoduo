@@ -63,10 +63,15 @@ class AreaForm(forms.ModelForm):
 class TipoTrabajoForm(forms.ModelForm):
     class Meta:
         model = TipoTrabajo
-        fields = ["nombre", "activo"]
-        help_texts = {"activo": "Los tipos inactivos no aparecen al registrar una orden."}
+        fields = ["nombre", "activo", "tecnica", "datos_ficha"]
+        widgets = {"datos_ficha": forms.Textarea(attrs={"rows": 4, "placeholder": "Tallas\nColor"})}
+        help_texts = {
+            "activo": "Los tipos inactivos no aparecen al registrar una orden.",
+            "tecnica": "Se propone al registrar una orden de este tipo.",
+            "datos_ficha": "Un dato por línea. Se proponen en la ficha al registrar una orden de este tipo.",
+        }
 
 
 EtapasFormSet = forms.inlineformset_factory(
-    TipoTrabajo, Etapa, fields=["nombre", "area"], extra=2, min_num=1, validate_min=True, can_delete=False,
+    TipoTrabajo, Etapa, fields=["nombre", "area"], extra=4, min_num=1, validate_min=True, can_delete=False,
 )

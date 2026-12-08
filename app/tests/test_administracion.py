@@ -93,6 +93,22 @@ def test_cp37_administracion_no_se_bloquea_ni_toca_desarrolladores(client, usuar
     assert desarrollador not in client.get(reverse("panel")).context["usuarios"]
 
 
+def test_administracion_desbloquea_una_cuenta(client, usuarios, caplog):
+    taller = {"X-Real-IP": "192.168.1.20"}
+    for _ in range(5):
+        client.post(reverse("login"), {"username": "op_prod", "password": "mala"}, headers=taller)
+    client.force_login(usuarios["admin"])
+    html = client.get(reverse("panel")).content.decode()
+    assert html.count("Bloqueada") == 1 and "Desbloquear" in html
+    with caplog.at_level("INFO", logger="seguridad"):
+        respuesta = client.post(reverse("usuario_desbloquear", args=[usuarios["op_prod"].pk]), follow=True)
+    assert "Cuenta op_prod desbloqueada" in respuesta.content.decode() and "Bloqueada" not in respuesta.content.decode()
+    assert "DESBLOQUEO usuario=op_prod por=admin" in caplog.text
+    client.logout()
+    entrada = client.post(reverse("login"), {"username": "op_prod", "password": CLAVE}, headers=taller)
+    assert entrada.status_code == 302
+
+
 def test_cp19_area_tipo_y_ruta_desde_el_panel(client, usuarios, areas, datos_orden, aceptar_diseno):
     client.force_login(usuarios["admin"])
     client.post(reverse("area_nueva"), {"nombre": "Grabado"})
