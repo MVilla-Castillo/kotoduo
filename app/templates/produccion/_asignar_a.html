@@ -1,0 +1,5 @@
+<form method="post" action="{% url 'orden_asignar' o.codigo %}">{% csrf_token %}
+  <input type="hidden" name="operario" value="{{ p.pk }}">
+  <input type="hidden" name="volver" value="tablero">
+  <button class="btn btn-principal" type="submit">{{ texto }} {{ p }}</button>
+</form>

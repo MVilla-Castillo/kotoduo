@@ -33,6 +33,13 @@ RUTAS = {
     ],
 }
 
+DATOS_POR_TIPO = {
+    "Prenda bordada": ("Bordado", "Tallas\nColor\nUbicación"),
+    "Prenda sublimada": ("Sublimación", "Tallas\nColores"),
+    "Letrero": ("Impresión gran formato", "Medidas\nSoporte"),
+    "Souvenir grabado": ("Grabado láser", "Material\nTexto"),
+}
+
 USUARIOS = [
     ("admin", "Andrea Soto", Rol.ADMIN, None),
     ("lider", "Carla Muñoz", Rol.LIDER, None),
@@ -77,7 +84,10 @@ class Command(BaseCommand):
     def crear_tipos(self, areas):
         tipos = {}
         for nombre_tipo, etapas in RUTAS.items():
-            tipo, creado = TipoTrabajo.objects.get_or_create(nombre=nombre_tipo)
+            tecnica, datos_ficha = DATOS_POR_TIPO[nombre_tipo]
+            tipo, creado = TipoTrabajo.objects.get_or_create(
+                nombre=nombre_tipo, defaults={"tecnica": tecnica, "datos_ficha": datos_ficha}
+            )
             for secuencia, (nombre_etapa, nombre_area) in enumerate(etapas, start=1):
                 Etapa.objects.get_or_create(
                     tipo=tipo, secuencia=secuencia, defaults={"nombre": nombre_etapa, "area": areas[nombre_area]}
@@ -134,9 +144,4 @@ class Command(BaseCommand):
         self.subir_diseno(pendon, aceptado=False)
         for orden in (polerones, camisetas, letrero):
             self.subir_diseno(orden, aceptado=True)
-        lider = self.usuarios["lider"]
-        op_produccion = self.usuarios["op_produccion"]
-        services.asignar(polerones, lider, op_produccion.pk)
-        services.avanzar(polerones, op_produccion, polerones.etapa_actual_id)
-        services.asignar(polerones, lider, op_produccion.pk)
-        services.asignar(camisetas, lider, self.usuarios["op_sublimacion"].pk)
+        services.avanzar(polerones, self.usuarios["op_produccion"], polerones.etapa_actual_id)

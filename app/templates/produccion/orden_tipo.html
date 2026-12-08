@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block titulo %}Nueva orden de trabajo{% endblock %}
+{% block contenido %}
+<section class="tarjeta formulario">
+  <h1>Nueva orden de trabajo</h1>
+  <p class="ayuda">Elija el tipo de trabajo. La técnica y los datos de la ficha se proponen según el tipo.</p>
+  {% for tipo in tipos %}<a class="btn btn-bloque" href="?tipo={{ tipo.pk }}">{{ tipo.nombre }}</a>
+  {% empty %}<p class="vacio">No hay tipos de trabajo activos. Pida a Administración que cree uno.</p>{% endfor %}
+  <a class="btn btn-bloque" href="{% url 'tablero' %}">Cancelar</a>
+</section>
+{% endblock %}

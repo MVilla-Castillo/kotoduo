@@ -31,10 +31,11 @@ def test_cp11_ok_del_cliente_pasa_la_orden_a_la_primera_etapa(orden_en_produccio
     orden = orden_en_produccion
     assert orden.estado == Estado.EN_PRODUCCION
     assert orden.etapa_actual == tipo.etapas.first()
-    assert orden.asignado_a is None
-    assert orden.siguiente_paso == "La líder de producción asigna Sublimado a un operario de Sublimación."
+    assert orden.asignado_a == usuarios["op_subli"]
+    assert orden.siguiente_paso == "op_subli termina Sublimado."
     acciones = list(orden.eventos.values_list("accion", flat=True))
     assert acciones[-3:] == [Accion.DISENO_SUBIDO, Accion.DISENO_ACEPTADO, Accion.A_PRODUCCION]
+    assert orden.eventos.last().detalle["Asignada a"] == "op_subli (única persona del área)"
 
 
 def test_cp12_sin_ok_del_cliente_no_pasa_a_produccion(orden, usuarios):
@@ -65,7 +66,7 @@ def test_cp13_terminar_etapa_pasa_a_la_siguiente(orden_en_costura, usuarios):
 
 
 def test_misma_area_mantiene_al_operario(orden_en_costura, usuarios):
-    orden = services.asignar(orden_en_costura, usuarios["lider"], usuarios["op_prod"].pk, prioritaria=True)
+    orden = services.cambiar_prioridad(orden_en_costura, usuarios["lider"], True)
     services.avanzar(orden, usuarios["op_prod"], orden.etapa_actual_id)
     orden.refresh_from_db()
     assert (orden.etapa_actual.nombre, orden.asignado_a, orden.prioritaria) == ("Embalaje", usuarios["op_prod"], True)
@@ -82,13 +83,22 @@ def test_otra_area_queda_sin_asignar(orden_en_produccion, usuarios):
     assert orden.eventos.last().detalle == {"Asignada a": "op_subli → —"}
 
 
-def test_operario_desactivado_queda_sin_asignar(orden_en_costura, usuarios):
+def test_operario_desactivado_pasa_a_la_unica_persona_del_area(orden_en_costura, usuarios):
     usuarios["op_prod"].is_active = False
     usuarios["op_prod"].save()
     services.avanzar(orden_en_costura, usuarios["lider"], orden_en_costura.etapa_actual_id)
     orden_en_costura.refresh_from_db()
-    assert (orden_en_costura.etapa_actual.nombre, orden_en_costura.asignado_a) == ("Embalaje", None)
-    assert orden_en_costura.eventos.last().detalle == {"Asignada a": "op_prod → —"}
+    assert (orden_en_costura.etapa_actual.nombre, orden_en_costura.asignado_a) == ("Embalaje", usuarios["op_prod2"])
+    detalle = {"Asignada a": "op_prod → op_prod2 (única persona del área)"}
+    assert orden_en_costura.eventos.last().detalle == detalle
+
+
+def test_area_sin_operarios_queda_sin_asignar(orden, usuarios, aceptar_diseno):
+    usuarios["op_subli"].is_active = False
+    usuarios["op_subli"].save()
+    orden = aceptar_diseno(orden)
+    assert orden.asignado_a is None
+    assert orden.siguiente_paso == "La líder de producción asigna Sublimado a un operario de Sublimación."
 
 
 def test_si_termina_la_lider_se_aplica_la_misma_regla(orden_en_costura, usuarios):
@@ -296,12 +306,38 @@ def test_cp27_detener_exige_motivo_y_solo_la_lider_reanuda(orden_en_costura, usu
     assert acciones == [(Accion.DETENIDA, "op_prod"), (Accion.REANUDADA, "lider")]
 
 
-def test_cp29_lider_asigna_y_la_prioritaria_queda_primera(orden_en_costura, usuarios, datos_orden, aceptar_diseno):
+def test_cp29_lider_marca_y_quita_la_prioridad(orden_en_costura, usuarios, datos_orden, aceptar_diseno):
     otra = aceptar_diseno(services.crear_orden(usuarios["ventas"], datos_orden))
-    services.asignar(otra, usuarios["lider"], usuarios["op_subli"].pk, prioritaria=True)
+    services.cambiar_prioridad(otra, usuarios["lider"], True)
+    services.cambiar_prioridad(otra, usuarios["lider"], True)
     assert Orden.objects.filter(estado=Estado.EN_PRODUCCION).first() == otra
-    evento = otra.eventos.last()
-    assert evento.accion == Accion.ASIGNADA and evento.detalle["Prioritaria"] == "Sí"
+    services.cambiar_prioridad(otra, usuarios["lider"], False)
+    assert Orden.objects.filter(estado=Estado.EN_PRODUCCION).first() == orden_en_costura
+    cambios = otra.eventos.filter(accion=Accion.PRIORIDAD).values_list("detalle", flat=True)
+    assert list(cambios) == [{"Prioritaria": "No → Sí"}, {"Prioritaria": "Sí → No"}]
+
+
+def test_prioridad_la_cambia_la_lider_y_no_en_ordenes_terminadas(orden, usuarios):
+    with pytest.raises(PermissionDenied):
+        services.cambiar_prioridad(orden, usuarios["ventas"], True)
+    assert services.cambiar_prioridad(orden, usuarios["lider"], True).prioritaria
+    Orden.objects.filter(pk=orden.pk).update(estado=Estado.TERMINADA)
+    with pytest.raises(ValidationError):
+        services.cambiar_prioridad(orden, usuarios["lider"], False)
+
+
+def test_lider_mantiene_al_operario_que_pidio_cambio(orden_en_costura, usuarios):
+    with pytest.raises(ValidationError):
+        services.mantener_asignacion(orden_en_costura, usuarios["lider"])
+    services.pedir_cambio(orden_en_costura, usuarios["op_prod"], "Me duele la espalda")
+    with pytest.raises(PermissionDenied):
+        services.mantener_asignacion(orden_en_costura, usuarios["op_prod"])
+    orden = services.mantener_asignacion(orden_en_costura, usuarios["lider"])
+    assert (orden.asignado_a, orden.motivo_cambio) == (usuarios["op_prod"], "")
+    evento = orden.eventos.last()
+    assert (evento.accion, evento.detalle) == (
+        Accion.CAMBIO_RECHAZADO, {"Motivo del pedido": "Me duele la espalda", "Sigue a cargo": "op_prod"},
+    )
 
 
 def test_asignar_solo_operarios_del_area_y_solo_la_lider(orden_en_costura, usuarios):

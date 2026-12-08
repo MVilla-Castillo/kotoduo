@@ -13,7 +13,7 @@ from cuentas.models import Rol
 
 from . import services
 from .forms import OrdenForm
-from .models import Area, Orden, VersionDiseno
+from .models import Area, Orden, TipoTrabajo, VersionDiseno
 
 Estado = Orden.Estado
 
@@ -48,20 +48,33 @@ def tablero(request):
         .select_related("etapa_actual__tipo", "asignado_a")
         .prefetch_related("etapa_actual__tipo__etapas__area")
     )
+    operarios = {}
+    for operario in services.operarios_activos():
+        operarios.setdefault(operario.area_id, []).append(operario)
+    for orden in en_produccion:
+        orden.operarios = operarios.get(orden.etapa_actual.area_id, [])
     columnas = []
     for area in Area.objects.all():
         ordenes_del_area = [orden for orden in en_produccion if orden.etapa_actual.area_id == area.id]
         columnas.append((area, ordenes_del_area))
+    esperando = list(Orden.objects.filter(estado=Estado.ESPERANDO_DISENO).prefetch_related("disenos"))
     plantilla = "produccion/tablero.html"
     if es_refresco(request):
         plantilla = "produccion/tablero_refresco.html"
     return render(request, plantilla, {
-        "esperando": Orden.objects.filter(estado=Estado.ESPERANDO_DISENO).prefetch_related("disenos"),
+        "esperando": esperando,
         "columnas": columnas,
         "terminadas": Orden.objects.filter(estado=Estado.TERMINADA).order_by("-actualizada_en")[:10],
         "detenidas": [orden for orden in en_produccion if orden.detenida],
+        "por_asignar": [orden for orden in en_produccion if not orden.asignado_a_id and not orden.detenida],
         "cambios_pedidos": [orden for orden in en_produccion if orden.motivo_cambio],
+        "por_responder": [orden for orden in esperando if espera_al_cliente(orden)],
     })
+
+
+def espera_al_cliente(orden):
+    diseno = orden.diseno_actual
+    return diseno is not None and diseno.estado == VersionDiseno.Estado.ESPERANDO
 
 
 @con_sesion
@@ -70,31 +83,50 @@ def mi_area(request):
     usuario = request.user
     if usuario.rol == Rol.DISENO:
         esperando = Orden.objects.filter(estado=Estado.ESPERANDO_DISENO)
-        return render(request, "produccion/mi_area_diseno.html", {
+        plantilla = "produccion/mi_area_diseno.html"
+        if es_refresco(request):
+            plantilla = "produccion/_disenos.html"
+        return render(request, plantilla, {
             "por_subir": esperando.exclude(disenos__estado__in=VersionDiseno.ABIERTAS),
             "esperando_cliente": esperando.filter(disenos__estado=VersionDiseno.Estado.ESPERANDO),
         })
     if usuario.rol != Rol.OPERARIO:
         return redirect("tablero")
     asignadas = Orden.objects.filter(estado=Estado.EN_PRODUCCION, asignado_a=usuario)
-    mias = list(asignadas.select_related("etapa_actual__area"))
+    asignadas = asignadas.select_related("etapa_actual__area")
+    mias = [orden for orden in asignadas if not orden.detenida]
     actual = mias[0] if mias else None
-    codigo_actual = actual.codigo if actual else ""
-    codigo_en_pantalla = request.GET.get("actual", codigo_actual)
+    firma = ""
+    if actual:
+        firma = f"{actual.codigo}:{actual.etapa_actual_id}"
+    en_pantalla = request.GET.get("actual", firma)
     plantilla = "produccion/mi_area.html"
     if es_refresco(request):
-        plantilla = "produccion/_siguientes.html"
+        if firma and not en_pantalla:
+            return HttpResponse(headers={"HX-Refresh": "true"})
+        plantilla = "produccion/mi_area_refresco.html"
     return render(request, plantilla, {
         "actual": actual,
         "siguientes": mias[1:],
-        "cambio": codigo_en_pantalla != codigo_actual,
+        "detenidas": [orden for orden in asignadas if orden.detenida],
+        "firma": firma,
+        "cambio": en_pantalla != firma,
     })
 
 
 @login_required
 def orden_nueva(request):
     permisos.exigir(request.user, permisos.CREAR_ORDEN)
-    form = OrdenForm(request.POST or None)
+    tipos = TipoTrabajo.objects.filter(activo=True)
+    tipo = None
+    if request.GET.get("tipo", "").isdigit():
+        tipo = tipos.filter(pk=request.GET["tipo"]).first()
+    if request.method == "GET" and tipo is None:
+        return render(request, "produccion/orden_tipo.html", {"tipos": tipos})
+    inicial = {}
+    if tipo:
+        inicial = {"tipo": tipo, "tecnica": tipo.tecnica, "ficha_texto": tipo.ficha_inicial()}
+    form = OrdenForm(request.POST or None, initial=inicial)
     if form.is_valid():
         orden = services.crear_orden(request.user, form.datos())
         messages.success(request, f"Orden {orden.codigo} registrada. Ahora Diseño sube el diseño.")
@@ -143,16 +175,19 @@ def orden_detalle(request, codigo):
 def ejecutar(request, codigo, accion, *datos, exito):
     orden = get_object_or_404(Orden, codigo=codigo)
     try:
-        accion(orden, request.user, *datos)
-        messages.success(request, f"{orden.codigo}: {exito}")
+        orden = accion(orden, request.user, *datos)
+        messages.success(request, f"{orden.codigo}: {exito} Ahora: {orden.siguiente_paso}")
     except ValidationError as error:
         messages.error(request, error.messages[0])
     return volver(request, orden)
 
 
 def volver(request, orden):
-    if request.POST.get("volver") == "mi_area":
-        return redirect("mi_area")
+    destino = request.POST.get("volver")
+    if request.user.rol in (Rol.OPERARIO, Rol.DISENO):
+        destino = "mi_area"
+    if destino in ("mi_area", "tablero"):
+        return redirect(destino)
     return redirect(orden)
 
 
@@ -162,10 +197,10 @@ def orden_avanzar(request, codigo):
     orden = get_object_or_404(Orden, codigo=codigo)
     try:
         orden = services.avanzar(orden, request.user, request.POST.get("etapa"))
-        mensaje = f"{orden.codigo}: etapa terminada."
+        siguiente = f"Ahora: {orden.siguiente_paso}"
         if orden.asignado_a_id == request.user.pk:
-            mensaje += f" Sigues con: {orden.etapa_actual.nombre}."
-        messages.success(request, mensaje)
+            siguiente = f"Sigue con: {orden.etapa_actual.nombre}."
+        messages.success(request, f"{orden.codigo}: etapa terminada. {siguiente}")
     except ValidationError as error:
         messages.error(request, error.messages[0])
     return volver(request, orden)
@@ -174,9 +209,21 @@ def orden_avanzar(request, codigo):
 @require_POST
 @login_required
 def orden_asignar(request, codigo):
-    operario = request.POST.get("operario")
+    return ejecutar(request, codigo, services.asignar, request.POST.get("operario"), exito="etapa asignada.")
+
+
+@require_POST
+@login_required
+def orden_prioridad(request, codigo):
     prioritaria = request.POST.get("prioritaria") == "1"
-    return ejecutar(request, codigo, services.asignar, operario, prioritaria, exito="etapa asignada.")
+    exito = "marcada como prioritaria." if prioritaria else "ya no es prioritaria."
+    return ejecutar(request, codigo, services.cambiar_prioridad, prioritaria, exito=exito)
+
+
+@require_POST
+@login_required
+def orden_mantener(request, codigo):
+    return ejecutar(request, codigo, services.mantener_asignacion, exito="se mantiene la asignación.")
 
 
 @require_POST
@@ -188,7 +235,7 @@ def orden_detener(request, codigo):
 @require_POST
 @login_required
 def orden_pedir_cambio(request, codigo):
-    exito = "pediste el cambio de operario. La líder lo verá en el tablero."
+    exito = "pidió el cambio de operario. La líder lo verá en el tablero."
     return ejecutar(request, codigo, services.pedir_cambio, request.POST.get("motivo"), exito=exito)
 
 
@@ -209,7 +256,7 @@ def diseno_subir(request, codigo):
 def diseno_cliente(request, codigo):
     aceptado = request.POST.get("decision") == "aceptar"
     comentario = request.POST.get("comentario")
-    exito = "respuesta del cliente registrada."
+    exito = "el cliente aceptó el diseño." if aceptado else "el cliente pidió cambios."
     return ejecutar(request, codigo, services.respuesta_cliente, aceptado, comentario, exito=exito)
 
 

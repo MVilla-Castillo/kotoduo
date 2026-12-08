@@ -76,6 +76,19 @@ def test_cp05_ventas_registra_orden(client, usuarios, tipo):
     assert orden.ficha == {"Tallas": "M 10"} and orden.creada_por == usuarios["ventas"]
 
 
+def test_nueva_orden_parte_por_el_tipo_y_propone_tecnica_y_datos(client, usuarios, tipo):
+    tipo.tecnica = "Sublimación"
+    tipo.datos_ficha = "Tallas\nColor:"
+    tipo.save()
+    entrar(client, usuarios["ventas"])
+    assert f'href="?tipo={tipo.pk}"' in client.get(reverse("orden_nueva")).content.decode()
+    html = client.get(reverse("orden_nueva") + f"?tipo={tipo.pk}").content.decode()
+    assert f'<option value="{tipo.pk}" selected>' in html and 'value="Sublimación"' in html
+    assert "Tallas: \nColor: </textarea>" in html
+    html = enviar_orden(client, tipo, ficha_texto="Tallas: M 10\nColor:").content.decode()
+    assert "Línea 2: complete «Color» o borre la línea." in html and not Orden.objects.exists()
+
+
 @pytest.mark.parametrize("cambio", [
     {"producto": ""}, {"cantidad": 0}, {"fecha_entrega": "2000-01-01"}, {"ficha_texto": "sin separador"},
 ])
@@ -114,7 +127,7 @@ def test_cp13_operario_termina_su_etapa_desde_mi_area(client, usuarios, orden_en
                             {"etapa": orden_en_costura.etapa_actual_id, "volver": "mi_area"}, follow=True)
     assert respuesta.redirect_chain[-1][0] == reverse("mi_area")
     html = respuesta.content.decode()
-    assert f"{orden_en_costura.codigo}: etapa terminada. Sigues con: Embalaje." in html
+    assert f"{orden_en_costura.codigo}: etapa terminada. Sigue con: Embalaje." in html
     assert "Confirmar: terminé Embalaje" in html
 
 
@@ -170,16 +183,23 @@ def test_operario_pide_cambio_y_la_lider_lo_ve_aparte(client, usuarios, orden_en
     entrar(client, usuarios["op_prod"])
     assert "Pedir cambio de operario" in client.get(reverse("mi_area")).content.decode()
     respuesta = client.post(reverse("orden_pedir_cambio", args=[orden_en_costura.codigo]),
-                            {"motivo": "Sigue Pedro", "volver": "mi_area"}, follow=True)
+                            {"motivo": "Sigue Pedro"}, follow=True)
     html = respuesta.content.decode()
     assert respuesta.redirect_chain[-1][0] == reverse("mi_area")
-    assert "Pediste cambio de operario. Sigues a cargo hasta que la líder reasigne. Motivo: Sigue Pedro" in html and "Pedir cambio de operario" not in html
+    assert "Pidió cambio de operario. Sigue a cargo hasta que la líder reasigne. Motivo: Sigue Pedro" in html
+    assert "Pedir cambio de operario" not in html
     html = entrar(client, usuarios["lider"]).get(reverse("tablero")).content.decode()
     assert "Piden cambio de operario (1)" in html and "Sigue Pedro" in html
+    assert "Mantener a op_prod" in html and "Reasignar a op_prod2" in html
     html = client.get(orden_en_costura.get_absolute_url()).content.decode()
     assert "op_prod pidió cambio de operario: Sigue Pedro" in html and "Reasignar" in html
-    html = entrar(client, usuarios["ventas"]).get(reverse("tablero")).content.decode()
+    url = reverse("orden_mantener", args=[orden_en_costura.codigo])
+    respuesta = client.post(url, {"volver": "tablero"}, follow=True)
+    html = respuesta.content.decode()
+    assert f"{orden_en_costura.codigo}: se mantiene la asignación. Ahora: op_prod termina Costura." in html
     assert "Piden cambio de operario" not in html
+    html = entrar(client, usuarios["ventas"]).get(reverse("tablero")).content.decode()
+    assert "Mantener a" not in html
 
 
 def test_refresco_del_tablero_envia_solo_el_fragmento(client, usuarios, orden_en_costura):
@@ -196,29 +216,96 @@ def test_refresco_del_tablero_envia_solo_el_fragmento(client, usuarios, orden_en
 def test_refresco_de_mi_area_envia_solo_la_cola(client, usuarios, orden_en_costura):
     respuesta = entrar(client, usuarios["op_prod"]).get(reverse("mi_area"), HTTP_HX_REQUEST="true")
     html = respuesta.content.decode()
-    assert "<html" not in html and "Después te toca (0)" in html
+    assert "<html" not in html and "Después le toca (0)" in html
     assert "HX-Request" in respuesta["Vary"]
 
 
-def test_mi_area_avisa_si_la_lider_cambia_el_trabajo_en_curso(
+def test_mi_area_avisa_si_cambia_el_trabajo_en_curso(client, usuarios, orden_en_costura):
+    entrar(client, usuarios["op_prod"])
+    firma = f"{orden_en_costura.codigo}:{orden_en_costura.etapa_actual_id}"
+    assert f"?actual={firma.replace(':', '%3A')}" in client.get(reverse("mi_area")).content.decode()
+    url = reverse("mi_area") + f"?actual={firma}"
+    assert "Sus trabajos cambiaron" not in client.get(url, HTTP_HX_REQUEST="true").content.decode()
+    services.avanzar(orden_en_costura, usuarios["lider"], orden_en_costura.etapa_actual_id)
+    assert "Sus trabajos cambiaron" in client.get(url, HTTP_HX_REQUEST="true").content.decode()
+
+
+def test_mi_area_se_recarga_sola_cuando_hay_trabajo_nuevo(client, usuarios, orden_en_costura):
+    services.detener(orden_en_costura, usuarios["op_prod"], "Falta hilo")
+    entrar(client, usuarios["op_prod"])
+    html = client.get(reverse("mi_area")).content.decode()
+    assert "No tiene trabajos para avanzar" in html and "Detenidas: esperan a la líder (1)" in html
+    url = reverse("mi_area") + "?actual="
+    assert "HX-Refresh" not in client.get(url, HTTP_HX_REQUEST="true")
+    services.reanudar(orden_en_costura, usuarios["lider"])
+    assert client.get(url, HTTP_HX_REQUEST="true")["HX-Refresh"] == "true"
+
+
+def test_orden_detenida_no_bloquea_el_resto_del_trabajo(
     client, usuarios, orden_en_costura, datos_orden, aceptar_diseno
 ):
-    entrar(client, usuarios["op_prod"])
-    url = reverse("mi_area") + f"?actual={orden_en_costura.codigo}"
-    assert "cambió tus asignaciones" not in client.get(url).content.decode()
     otra = aceptar_diseno(services.crear_orden(usuarios["ventas"], datos_orden))
-    services.asignar(otra, usuarios["lider"], usuarios["op_subli"].pk)
     services.avanzar(otra, usuarios["op_subli"], otra.etapa_actual_id)
-    services.asignar(otra, usuarios["lider"], usuarios["op_prod"].pk, prioritaria=True)
-    assert "cambió tus asignaciones" in client.get(url).content.decode()
+    services.asignar(otra, usuarios["lider"], usuarios["op_prod"].pk)
+    services.detener(orden_en_costura, usuarios["op_prod"], "Falta hilo")
+    html = entrar(client, usuarios["op_prod"]).get(reverse("mi_area")).content.decode()
+    assert f'<a href="{otra.get_absolute_url()}">{otra.codigo}</a> · Costura' in html
+    assert html.count("Confirmar: terminé") == 1 and "Falta hilo" in html
 
 
-def test_disenador_ve_lo_que_debe_subir(client, usuarios, orden):
+def test_disenador_ve_lo_que_debe_subir_y_vuelve_a_su_lista(client, usuarios, orden):
     entrar(client, usuarios["diseno"])
     assert orden.codigo in client.get(reverse("mi_area")).content.decode()
-    client.post(reverse("diseno_subir", args=[orden.codigo]), {"archivo": archivo_png()})
-    html = client.get(reverse("mi_area")).content.decode()
+    respuesta = client.post(reverse("diseno_subir", args=[orden.codigo]), {"archivo": archivo_png()}, follow=True)
+    html = respuesta.content.decode()
+    assert respuesta.redirect_chain[-1][0] == reverse("mi_area")
     assert "No hay órdenes esperando diseño" in html and orden.codigo in html
+    assert 'hx-trigger="every 5s"' in html
+    html = client.get(reverse("mi_area"), HTTP_HX_REQUEST="true").content.decode()
+    assert "<html" not in html and "Esperando al cliente (1)" in html
+
+
+def test_ventas_ve_lo_que_espera_al_cliente_y_confirma_el_ok(client, usuarios, orden):
+    services.subir_diseno(orden, usuarios["diseno"], archivo_png())
+    entrar(client, usuarios["ventas"])
+    assert "Esperan respuesta del cliente (1)" in client.get(reverse("tablero")).content.decode()
+    html = client.get(orden.get_absolute_url()).content.decode()
+    assert "Confirmar: pasa a producción" in html and "¿Qué cambios pidió? *" in html
+    datos = {"decision": "cambios", "comentario": "Logo más grande"}
+    html = client.post(reverse("diseno_cliente", args=[orden.codigo]), datos, follow=True).content.decode()
+    assert f"{orden.codigo}: el cliente pidió cambios. Ahora: Diseño sube el diseño." in html
+    assert "Esperan respuesta del cliente" not in client.get(reverse("tablero")).content.decode()
+
+
+def test_lider_asigna_desde_el_tablero(client, usuarios, orden_en_costura, datos_orden, aceptar_diseno):
+    otra = aceptar_diseno(services.crear_orden(usuarios["ventas"], datos_orden))
+    services.avanzar(otra, usuarios["op_subli"], otra.etapa_actual_id)
+    entrar(client, usuarios["lider"])
+    html = client.get(reverse("tablero")).content.decode()
+    assert "Por asignar (1)" in html and "Asignar a op_prod2" in html
+    assert '<option value="">Elija un operario</option>' in client.get(otra.get_absolute_url()).content.decode()
+    datos = {"operario": usuarios["op_prod2"].pk, "volver": "tablero"}
+    respuesta = client.post(reverse("orden_asignar", args=[otra.codigo]), datos, follow=True)
+    html = respuesta.content.decode()
+    assert respuesta.redirect_chain[-1][0] == reverse("tablero")
+    assert f"{otra.codigo}: etapa asignada. Ahora: op_prod2 termina Costura." in html and "Por asignar" not in html
+
+
+def test_area_sin_operarios_avisa_en_el_tablero(client, usuarios, orden_en_produccion):
+    services.avanzar(orden_en_produccion, usuarios["op_subli"], orden_en_produccion.etapa_actual_id)
+    Usuario.objects.filter(area__nombre="Producción").update(is_active=False)
+    html = entrar(client, usuarios["lider"]).get(reverse("tablero")).content.decode()
+    assert "Sin operarios en Producción. Pida a Administración que cree uno." in html
+
+
+def test_lider_marca_y_quita_prioridad_desde_el_detalle(client, usuarios, orden):
+    entrar(client, usuarios["lider"])
+    assert "Marcar como prioritaria" in client.get(orden.get_absolute_url()).content.decode()
+    url = reverse("orden_prioridad", args=[orden.codigo])
+    html = client.post(url, {"prioritaria": "1"}, follow=True).content.decode()
+    assert f"{orden.codigo}: marcada como prioritaria." in html and "Quitar prioridad" in html
+    html = client.post(url, {"prioritaria": "0"}, follow=True).content.decode()
+    assert f"{orden.codigo}: ya no es prioritaria." in html
 
 
 def test_diseno_se_descarga_solo_con_sesion(client, usuarios, orden):
@@ -244,11 +331,11 @@ def test_asignar_y_detener_por_formulario(client, usuarios, orden_en_costura):
     html = client.get(url).content.decode()
     assert "Asignar Costura a" in html and "Ahora:</strong> op_prod termina Costura." in html
     client.post(reverse("orden_asignar", args=[orden_en_costura.codigo]),
-                {"operario": usuarios["op_prod2"].pk, "prioritaria": "1"})
+                {"operario": usuarios["op_prod2"].pk})
     respuesta = client.post(reverse("orden_detener", args=[orden_en_costura.codigo]), {"motivo": ""}, follow=True)
     assert "por qué detiene" in respuesta.content.decode()
     orden_en_costura.refresh_from_db()
-    assert orden_en_costura.asignado_a == usuarios["op_prod2"] and orden_en_costura.prioritaria
+    assert orden_en_costura.asignado_a == usuarios["op_prod2"]
     assert not orden_en_costura.detenida
 
 

@@ -2,7 +2,7 @@
 
 Sistema web para que cada trabajo de Kotoduo avance por sus etapas sin depender de que la líder de producción esté presente.
 
-**Flujo:** Ventas registra la orden → Diseño sube el diseño → Ventas registra el OK del cliente y la orden pasa a producción → la líder asigna la etapa a un operario → el operario la termina desde el celular en 2 toques y, si la siguiente es de su misma área, sigue con ella sin esperar a la líder. Si debe seguir otra persona, el operario pide el cambio y la líder reasigna. Cualquiera puede detener un trabajo con un motivo; solo la líder lo reanuda. Todo queda en un historial que no se puede modificar.
+**Flujo:** Ventas registra la orden → Diseño sube el diseño → Ventas registra el OK del cliente y la orden pasa a producción → la líder asigna la etapa a un operario desde el tablero; si el área tiene un solo operario activo, la etapa le queda asignada sola → el operario la termina desde el celular en 2 toques y, si la siguiente es de su misma área, sigue con ella sin esperar a la líder. Si debe seguir otra persona, el operario pide el cambio y la líder reasigna o lo mantiene. Cualquiera puede detener un trabajo con un motivo; solo la líder lo reanuda, y mientras tanto el operario sigue con el resto de su cola. Cada mensaje dice qué pasó y qué sigue. Todo queda en un historial que no se puede modificar.
 
 **Tecnología:** Django 5.2, PostgreSQL 17 y HTMX. Django genera el HTML; no hay frontend que compilar.
 
@@ -47,6 +47,7 @@ Sistema web para que cada trabajo de Kotoduo avance por sus etapas sin depender 
    - `SECRET_KEY`: pegar lo que muestra `.venv\Scripts\python -c "import secrets; print(secrets.token_urlsafe(50))"`.
    - `DB_PASSWORD`: la clave `una-clave` del paso 3.
    - `DEMO_PASSWORD`: la contraseña que tendrán los usuarios de ejemplo.
+   - `SESION_HORAS` (opcional, 8 por defecto): cuánto dura la sesión. Conviene igualarla al turno.
 6. Crear las tablas y los datos de ejemplo:
 
    ```powershell
@@ -68,7 +69,7 @@ Abrir http://127.0.0.1:8000. Detener con `Ctrl + C`.
 
 Usuarios de ejemplo (contraseña = `DEMO_PASSWORD`): `admin`, `lider`, `ventas`, `diseno`, `op_produccion`, `op_sublimacion`.
 
-El rol Administración configura todo en **Administración** (`/administracion/`). El admin de Django (`/admin/`) es solo para desarrolladores: cualquier otra cuenta recibe 403. Un desarrollador se crea con `.venv\Scripts\python manage.py createsuperuser`, inicia sesión en la app y luego abre `/admin/`.
+El rol Administración configura todo en **Administración** (`/administracion/`): usuarios, áreas, rutas, la técnica y los datos de ficha que se proponen para cada tipo de trabajo, y el desbloqueo de cuentas tras 5 intentos fallidos. El admin de Django (`/admin/`) es solo para desarrolladores: cualquier otra cuenta recibe 403. Un desarrollador se crea con `.venv\Scripts\python manage.py createsuperuser`, inicia sesión en la app y luego abre `/admin/`.
 
 ## 3. Pruebas
 

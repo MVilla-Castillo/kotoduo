@@ -18,12 +18,12 @@ def iniciar_sesion(nombre):
 
 def terminar_etapa(operario, orden):
     orden.refresh_from_db()
-    datos = {"etapa": orden.etapa_actual_id, "volver": "mi_area"}
+    datos = {"etapa": orden.etapa_actual_id}
     respuesta = operario.post(reverse("orden_avanzar", args=[orden.codigo]), datos, follow=True)
     return respuesta.content.decode()
 
 
-def test_operario_termina_las_etapas_de_su_area_sin_la_lider(usuarios, tipo):
+def test_cada_rol_sabe_que_sigue_y_la_lider_asigna_solo_al_cambiar_de_area(usuarios, tipo):
     ventas = iniciar_sesion("ventas")
     diseno = iniciar_sesion("diseno")
     lider = iniciar_sesion("lider")
@@ -36,26 +36,35 @@ def test_operario_termina_las_etapas_de_su_area_sin_la_lider(usuarios, tipo):
         "ficha_texto": "Tallas: M 20",
     })
     orden = Orden.objects.get()
-    diseno.post(reverse("diseno_subir", args=[orden.codigo]), {"archivo": archivo_png()})
-    ventas.post(reverse("diseno_cliente", args=[orden.codigo]), {"decision": "aceptar"})
-    lider.post(reverse("orden_asignar", args=[orden.codigo]), {"operario": usuarios["op_subli"].pk})
+    respuesta = diseno.post(reverse("diseno_subir", args=[orden.codigo]), {"archivo": archivo_png()}, follow=True)
+    assert respuesta.redirect_chain[-1][0] == reverse("mi_area")
+    html = respuesta.content.decode()
+    assert f"{orden.codigo}: diseño subido. Ahora: Ventas registra la respuesta del cliente." in html
+    assert "Esperan respuesta del cliente (1)" in ventas.get(reverse("tablero")).content.decode()
+    respuesta = ventas.post(reverse("diseno_cliente", args=[orden.codigo]), {"decision": "aceptar"}, follow=True)
+    html = respuesta.content.decode()
+    assert f"{orden.codigo}: el cliente aceptó el diseño. Ahora: op_subli termina Sublimado." in html
 
     html = terminar_etapa(op_subli, orden)
-    assert f"{orden.codigo}: etapa terminada." in html and "Sigues con" not in html
+    assert f"{orden.codigo}: etapa terminada. Ahora: La líder de producción asigna Costura" in html
     orden.refresh_from_db()
     assert (orden.etapa_actual.nombre, orden.asignado_a) == ("Costura", None)
-    assert "Sin asignar" in lider.get(reverse("tablero")).content.decode()
+    assert "Por asignar (1)" in lider.get(reverse("tablero")).content.decode()
 
-    lider.post(reverse("orden_asignar", args=[orden.codigo]), {"operario": usuarios["op_prod"].pk})
+    datos = {"operario": usuarios["op_prod"].pk, "volver": "tablero"}
+    respuesta = lider.post(reverse("orden_asignar", args=[orden.codigo]), datos, follow=True)
+    assert respuesta.redirect_chain[-1][0] == reverse("tablero")
+    assert "Por asignar" not in respuesta.content.decode()
     html = terminar_etapa(op_prod, orden)
-    assert f"{orden.codigo}: etapa terminada. Sigues con: Embalaje." in html
+    assert f"{orden.codigo}: etapa terminada. Sigue con: Embalaje." in html
     assert "Confirmar: terminé Embalaje" in html
     assert "Asignada a op_prod" in lider.get(reverse("tablero")).content.decode()
     assert "op_prod termina Embalaje." in lider.get(orden.get_absolute_url()).content.decode()
     html = terminar_etapa(op_prod, orden)
-    assert f"{orden.codigo}: etapa terminada." in html and "No tienes trabajos asignados" in html
+    assert f"{orden.codigo}: etapa terminada. Ahora: Trabajo terminado." in html
+    assert "No tiene trabajos para avanzar" in html
 
     orden.refresh_from_db()
     assert orden.estado == Orden.Estado.TERMINADA and orden.asignado_a is None
     asignaciones = orden.eventos.filter(accion=Evento.Accion.ASIGNADA)
-    assert list(asignaciones.values_list("usuario__username", flat=True)) == ["lider", "lider"]
+    assert list(asignaciones.values_list("usuario__username", flat=True)) == ["lider"]

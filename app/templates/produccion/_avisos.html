@@ -9,11 +9,45 @@
 </section>
 {% endif %}
 {% puede user "asignar" as puede_asignar %}
+{% if puede_asignar and por_asignar %}
+<section class="tarjeta">
+  <h2>Por asignar ({{ por_asignar|length }})</h2>
+  {% for o in por_asignar %}
+  <div class="fila">
+    <a href="{{ o.get_absolute_url }}"><strong>{{ o.codigo }}</strong> {{ o.etapa_actual.nombre }}</a>
+    {% if o.prioritaria %}<span class="chip chip-azul">Prioritaria</span>{% endif %}
+    <span class="ayuda">Entrega {{ o.fecha_entrega|date:"d-m-Y" }}</span>
+    <div class="botones">
+      {% for p in o.operarios %}{% include "produccion/_asignar_a.html" with texto="Asignar a" %}
+      {% empty %}<p class="error">Sin operarios en {{ o.etapa_actual.area }}. Pida a Administración que cree uno.</p>{% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
 {% if puede_asignar and cambios_pedidos %}
 <section class="tarjeta">
   <h2>Piden cambio de operario ({{ cambios_pedidos|length }})</h2>
   {% for o in cambios_pedidos %}
-    <a class="fila" href="{{ o.get_absolute_url }}"><strong>{{ o.codigo }}</strong> {{ o.etapa_actual.nombre }} · {{ o.asignado_a }}: {{ o.motivo_cambio }}</a>
+  <div class="fila">
+    <a href="{{ o.get_absolute_url }}"><strong>{{ o.codigo }}</strong> {{ o.etapa_actual.nombre }} · {{ o.asignado_a }}: {{ o.motivo_cambio }}</a>
+    <div class="botones">
+      <form method="post" action="{% url 'orden_mantener' o.codigo %}">{% csrf_token %}
+        <input type="hidden" name="volver" value="tablero">
+        <button class="btn" type="submit">Mantener a {{ o.asignado_a }}</button>
+      </form>
+      {% for p in o.operarios %}{% if p != o.asignado_a %}{% include "produccion/_asignar_a.html" with texto="Reasignar a" %}{% endif %}{% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+{% puede user "aceptar_diseno" as puede_responder %}
+{% if puede_responder and por_responder %}
+<section class="tarjeta">
+  <h2>Esperan respuesta del cliente ({{ por_responder|length }})</h2>
+  {% for o in por_responder %}
+    <a class="fila" href="{{ o.get_absolute_url }}#diseno"><strong>{{ o.codigo }}</strong> {{ o.producto }} · versión {{ o.diseno_actual.numero }}</a>
   {% endfor %}
 </section>
 {% endif %}

@@ -1,13 +1,22 @@
+import logging
+
+from axes.models import AccessAttempt
+from axes.utils import reset
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from cuentas import permisos
 from cuentas.models import Usuario
 from produccion.models import Area, TipoTrabajo
 
 from .forms import AreaForm, EtapasFormSet, TipoTrabajoForm, UsuarioForm
+
+log = logging.getLogger("seguridad")
 
 
 def mostrar_formulario(request, titulo, form, etapas=None):
@@ -22,7 +31,27 @@ def panel(request):
         "usuarios": usuarios.order_by("-is_active", "username"),
         "areas": Area.objects.all(),
         "tipos": TipoTrabajo.objects.prefetch_related("etapas__area"),
+        "bloqueados": cuentas_bloqueadas(),
     })
+
+
+def cuentas_bloqueadas():
+    desde = timezone.now() - settings.AXES_COOLOFF_TIME
+    intentos = AccessAttempt.objects.filter(
+        failures_since_start__gte=settings.AXES_FAILURE_LIMIT, attempt_time__gte=desde,
+    )
+    return set(intentos.values_list("username", flat=True))
+
+
+@require_POST
+@login_required
+def usuario_desbloquear(request, pk):
+    permisos.exigir(request.user, permisos.ADMINISTRAR)
+    usuario = get_object_or_404(Usuario, pk=pk, is_superuser=False)
+    reset(username=usuario.username)
+    log.info("DESBLOQUEO usuario=%s por=%s", usuario.username, request.user.username)
+    messages.success(request, f"Cuenta {usuario.username} desbloqueada. Ya puede iniciar sesión.")
+    return redirect("panel")
 
 
 @login_required

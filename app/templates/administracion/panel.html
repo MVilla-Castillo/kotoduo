@@ -16,7 +16,12 @@
           <td>{{ usuario.get_full_name }}</td>
           <td>{{ usuario.get_rol_display }}</td>
           <td>{{ usuario.area|default:"—" }}</td>
-          <td>{% if usuario.is_active %}Activo{% else %}<span class="chip chip-rojo">Inactivo</span>{% endif %}</td>
+          <td>{% if usuario.is_active %}Activo{% else %}<span class="chip chip-rojo">Inactivo</span>{% endif %}
+            {% if usuario.username in bloqueados %}<span class="chip chip-rojo">Bloqueada</span>
+              <form method="post" action="{% url 'usuario_desbloquear' usuario.pk %}">{% csrf_token %}
+                <button class="btn" type="submit">Desbloquear</button>
+              </form>
+            {% endif %}</td>
         </tr>
         {% endfor %}
       </tbody>
