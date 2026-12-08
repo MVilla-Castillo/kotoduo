@@ -51,6 +51,7 @@ def tablero(request):
         "columnas": columnas,
         "terminadas": Orden.objects.filter(estado=Estado.TERMINADA).order_by("-actualizada_en")[:10],
         "detenidas": [orden for orden in en_produccion if orden.detenida],
+        "cambios_pedidos": [orden for orden in en_produccion if orden.motivo_cambio],
     })
 
 
@@ -133,6 +134,10 @@ def ejecutar(request, codigo, accion, *datos, exito):
         messages.success(request, f"{orden.codigo}: {exito}")
     except ValidationError as error:
         messages.error(request, error.messages[0])
+    return volver(request, orden)
+
+
+def volver(request, orden):
     if request.POST.get("volver") == "mi_area":
         return redirect("mi_area")
     return redirect(orden)
@@ -141,7 +146,16 @@ def ejecutar(request, codigo, accion, *datos, exito):
 @require_POST
 @login_required
 def orden_avanzar(request, codigo):
-    return ejecutar(request, codigo, services.avanzar, request.POST.get("etapa"), exito="etapa terminada.")
+    orden = get_object_or_404(Orden, codigo=codigo)
+    try:
+        orden = services.avanzar(orden, request.user, request.POST.get("etapa"))
+        mensaje = f"{orden.codigo}: etapa terminada."
+        if orden.asignado_a_id == request.user.pk:
+            mensaje += f" Sigues con: {orden.etapa_actual.nombre}."
+        messages.success(request, mensaje)
+    except ValidationError as error:
+        messages.error(request, error.messages[0])
+    return volver(request, orden)
 
 
 @require_POST
@@ -156,6 +170,13 @@ def orden_asignar(request, codigo):
 @login_required
 def orden_detener(request, codigo):
     return ejecutar(request, codigo, services.detener, request.POST.get("motivo"), exito="trabajo detenido.")
+
+
+@require_POST
+@login_required
+def orden_pedir_cambio(request, codigo):
+    exito = "pediste el cambio de operario. La líder lo verá en el tablero."
+    return ejecutar(request, codigo, services.pedir_cambio, request.POST.get("motivo"), exito=exito)
 
 
 @require_POST

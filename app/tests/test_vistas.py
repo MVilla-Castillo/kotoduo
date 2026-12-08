@@ -111,10 +111,11 @@ def test_cp13_operario_termina_su_etapa_desde_mi_area(client, usuarios, orden_en
     html = client.get(reverse("mi_area")).content.decode()
     assert orden_en_costura.codigo in html and "Embalaje (Producción)" in html
     respuesta = client.post(reverse("orden_avanzar", args=[orden_en_costura.codigo]),
-                            {"etapa": orden_en_costura.etapa_actual_id, "volver": "mi_area"})
-    assert respuesta.url == reverse("mi_area")
-    orden_en_costura.refresh_from_db()
-    assert orden_en_costura.etapa_actual.nombre == "Embalaje"
+                            {"etapa": orden_en_costura.etapa_actual_id, "volver": "mi_area"}, follow=True)
+    assert respuesta.redirect_chain[-1][0] == reverse("mi_area")
+    html = respuesta.content.decode()
+    assert f"{orden_en_costura.codigo}: etapa terminada. Sigues con: Embalaje." in html
+    assert "Confirmar: terminé Embalaje" in html
 
 
 def test_cp15_operario_de_otra_area_recibe_403(client, usuarios, orden_en_costura):
@@ -163,6 +164,23 @@ def test_cp20_tablero_muestra_areas_siguiente_y_detenidas(client, usuarios, orde
     assert "Sigue: Embalaje (Producción)" in html
     assert "Trabajos detenidos" in html and "Máquina en mantención" in html
     assert 'hx-trigger="every 5s"' in html
+
+
+
+def test_operario_pide_cambio_y_la_lider_lo_ve_aparte(client, usuarios, orden_en_costura):
+    entrar(client, usuarios["op_prod"])
+    assert "Pedir cambio de operario" in client.get(reverse("mi_area")).content.decode()
+    respuesta = client.post(reverse("orden_pedir_cambio", args=[orden_en_costura.codigo]),
+                            {"motivo": "Sigue Pedro", "volver": "mi_area"}, follow=True)
+    html = respuesta.content.decode()
+    assert respuesta.redirect_chain[-1][0] == reverse("mi_area")
+    assert "Pediste cambio de operario. Sigues a cargo hasta que la líder reasigne. Motivo: Sigue Pedro" in html and "Pedir cambio de operario" not in html
+    html = entrar(client, usuarios["lider"]).get(reverse("tablero")).content.decode()
+    assert "Piden cambio de operario (1)" in html and "Sigue Pedro" in html
+    html = client.get(orden_en_costura.get_absolute_url()).content.decode()
+    assert "op_prod pidió cambio de operario: Sigue Pedro" in html and "Reasignar" in html
+    html = entrar(client, usuarios["ventas"]).get(reverse("tablero")).content.decode()
+    assert "Piden cambio de operario" not in html
 
 
 def test_mi_area_avisa_si_la_lider_cambia_el_trabajo_en_curso(

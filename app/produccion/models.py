@@ -76,6 +76,7 @@ class Orden(models.Model):
     asignado_a = models.ForeignKey(USUARIO, null=True, blank=True, on_delete=models.PROTECT, related_name="asignadas")
     prioritaria = models.BooleanField(default=False)
     motivo_detencion = models.TextField("motivo de detención", blank=True)
+    motivo_cambio = models.TextField("motivo del cambio de operario pedido", blank=True)
     creada_por = models.ForeignKey(USUARIO, on_delete=models.PROTECT, related_name="creadas")
     creada_en = models.DateTimeField(auto_now_add=True)
     actualizada_en = models.DateTimeField(auto_now=True)
@@ -217,6 +218,7 @@ class Evento(models.Model):
         TERMINADA = "terminada", "Terminada"
         DETENIDA = "detenida", "Detenida"
         REANUDADA = "reanudada", "Reanudada"
+        CAMBIO_PEDIDO = "cambio_pedido", "Cambio de operario pedido"
 
     orden = models.ForeignKey(Orden, on_delete=models.PROTECT, related_name="eventos")
     usuario = models.ForeignKey(USUARIO, on_delete=models.PROTECT, related_name="eventos")

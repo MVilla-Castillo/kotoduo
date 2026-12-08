@@ -60,9 +60,95 @@ def test_cp13_terminar_etapa_pasa_a_la_siguiente(orden_en_costura, usuarios):
     services.avanzar(orden_en_costura, usuarios["op_prod"], origen.id)
     orden_en_costura.refresh_from_db()
     assert orden_en_costura.etapa_actual.nombre == "Embalaje"
-    assert orden_en_costura.asignado_a is None
     evento = orden_en_costura.eventos.last()
     assert (evento.accion, evento.usuario, evento.etapa_origen) == (Accion.AVANZADA, usuarios["op_prod"], origen)
+
+
+def test_misma_area_mantiene_al_operario(orden_en_costura, usuarios):
+    orden = services.asignar(orden_en_costura, usuarios["lider"], usuarios["op_prod"].pk, prioritaria=True)
+    services.avanzar(orden, usuarios["op_prod"], orden.etapa_actual_id)
+    orden.refresh_from_db()
+    assert (orden.etapa_actual.nombre, orden.asignado_a, orden.prioritaria) == ("Embalaje", usuarios["op_prod"], True)
+    assert orden.siguiente_paso == "op_prod termina Embalaje."
+    assert orden.eventos.last().detalle == {"Asignada a": "op_prod → op_prod"}
+
+
+def test_otra_area_queda_sin_asignar(orden_en_produccion, usuarios):
+    orden = services.asignar(orden_en_produccion, usuarios["lider"], usuarios["op_subli"].pk)
+    services.avanzar(orden, usuarios["op_subli"], orden.etapa_actual_id)
+    orden.refresh_from_db()
+    assert (orden.etapa_actual.nombre, orden.asignado_a) == ("Costura", None)
+    assert orden.siguiente_paso == "La líder de producción asigna Costura a un operario de Producción."
+    assert orden.eventos.last().detalle == {"Asignada a": "op_subli → —"}
+
+
+def test_operario_desactivado_queda_sin_asignar(orden_en_costura, usuarios):
+    usuarios["op_prod"].is_active = False
+    usuarios["op_prod"].save()
+    services.avanzar(orden_en_costura, usuarios["lider"], orden_en_costura.etapa_actual_id)
+    orden_en_costura.refresh_from_db()
+    assert (orden_en_costura.etapa_actual.nombre, orden_en_costura.asignado_a) == ("Embalaje", None)
+    assert orden_en_costura.eventos.last().detalle == {"Asignada a": "op_prod → —"}
+
+
+def test_si_termina_la_lider_se_aplica_la_misma_regla(orden_en_costura, usuarios):
+    services.avanzar(orden_en_costura, usuarios["lider"], orden_en_costura.etapa_actual_id)
+    orden_en_costura.refresh_from_db()
+    assert orden_en_costura.asignado_a == usuarios["op_prod"]
+    evento = orden_en_costura.eventos.last()
+    assert (evento.usuario, evento.detalle) == (usuarios["lider"], {"Asignada a": "op_prod → op_prod"})
+
+
+def test_ultima_etapa_termina_la_orden_y_la_deja_sin_asignar(orden_en_costura, usuarios):
+    orden = orden_en_costura
+    services.avanzar(orden, usuarios["op_prod"], orden.etapa_actual_id)
+    orden.refresh_from_db()
+    services.avanzar(orden, usuarios["op_prod"], orden.etapa_actual_id)
+    orden.refresh_from_db()
+    assert orden.estado == Estado.TERMINADA
+    assert orden.etapa_actual is None and orden.asignado_a is None
+    assert orden.eventos.last().detalle == {"Asignada a": "op_prod → —"}
+
+
+def test_operario_pide_cambio_y_sigue_asignado(orden_en_costura, usuarios):
+    services.pedir_cambio(orden_en_costura, usuarios["op_prod"], "Sigue Pedro, yo salgo a las 14:00")
+    orden_en_costura.refresh_from_db()
+    assert orden_en_costura.motivo_cambio == "Sigue Pedro, yo salgo a las 14:00"
+    assert orden_en_costura.asignado_a == usuarios["op_prod"]
+    evento = orden_en_costura.eventos.last()
+    assert (evento.accion, evento.usuario) == (Accion.CAMBIO_PEDIDO, usuarios["op_prod"])
+    assert evento.detalle == {"Motivo": "Sigue Pedro, yo salgo a las 14:00"}
+
+
+def test_pedir_cambio_exige_motivo_y_ser_el_asignado(orden_en_costura, usuarios):
+    with pytest.raises(ValidationError):
+        services.pedir_cambio(orden_en_costura, usuarios["op_prod"], "   ")
+    with pytest.raises(ValidationError):
+        services.pedir_cambio(orden_en_costura, usuarios["op_prod2"], "No es mío")
+    for nombre in ("lider", "ventas"):
+        with pytest.raises(PermissionDenied):
+            services.pedir_cambio(orden_en_costura, usuarios[nombre], "Cambio")
+    services.pedir_cambio(orden_en_costura, usuarios["op_prod"], "Cambio")
+    with pytest.raises(ValidationError):
+        services.pedir_cambio(orden_en_costura, usuarios["op_prod"], "Otra vez")
+
+
+def test_reasignar_responde_el_pedido(orden_en_costura, usuarios):
+    services.pedir_cambio(orden_en_costura, usuarios["op_prod"], "Sigue Pedro")
+    services.asignar(orden_en_costura, usuarios["lider"], usuarios["op_prod2"].pk)
+    orden_en_costura.refresh_from_db()
+    assert (orden_en_costura.asignado_a, orden_en_costura.motivo_cambio) == (usuarios["op_prod2"], "")
+
+
+def test_pedido_sigue_mientras_el_operario_sigue_asignado(orden_en_costura, usuarios):
+    orden = orden_en_costura
+    services.pedir_cambio(orden, usuarios["op_prod"], "Sigue Pedro")
+    services.avanzar(orden, usuarios["op_prod"], orden.etapa_actual_id)
+    orden.refresh_from_db()
+    assert (orden.asignado_a, orden.motivo_cambio) == (usuarios["op_prod"], "Sigue Pedro")
+    services.avanzar(orden, usuarios["op_prod"], orden.etapa_actual_id)
+    orden.refresh_from_db()
+    assert (orden.estado, orden.asignado_a, orden.motivo_cambio) == (Estado.TERMINADA, None, "")
 
 
 def test_operario_solo_termina_lo_asignado(orden_en_costura, usuarios):
@@ -88,11 +174,14 @@ def test_cp15_operario_de_otra_area_no_avanza(orden_en_costura, usuarios):
 
 def test_cp16_doble_envio_no_salta_etapas(orden_en_costura, usuarios):
     etapa_vista = orden_en_costura.etapa_actual_id
+    eventos_antes = orden_en_costura.eventos.count()
     services.avanzar(orden_en_costura, usuarios["op_prod"], etapa_vista)
     with pytest.raises(ValidationError):
         services.avanzar(orden_en_costura, usuarios["op_prod"], etapa_vista)
     orden_en_costura.refresh_from_db()
     assert orden_en_costura.etapa_actual.secuencia == 3
+    assert orden_en_costura.asignado_a == usuarios["op_prod"]
+    assert orden_en_costura.eventos.count() == eventos_antes + 1
 
 
 def test_cp18_eventos_no_se_modifican_ni_eliminan(orden):
