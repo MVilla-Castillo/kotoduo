@@ -166,7 +166,6 @@ def test_cp20_tablero_muestra_areas_siguiente_y_detenidas(client, usuarios, orde
     assert 'hx-trigger="every 5s"' in html
 
 
-
 def test_operario_pide_cambio_y_la_lider_lo_ve_aparte(client, usuarios, orden_en_costura):
     entrar(client, usuarios["op_prod"])
     assert "Pedir cambio de operario" in client.get(reverse("mi_area")).content.decode()
@@ -181,6 +180,24 @@ def test_operario_pide_cambio_y_la_lider_lo_ve_aparte(client, usuarios, orden_en
     assert "op_prod pidió cambio de operario: Sigue Pedro" in html and "Reasignar" in html
     html = entrar(client, usuarios["ventas"]).get(reverse("tablero")).content.decode()
     assert "Piden cambio de operario" not in html
+
+
+def test_refresco_del_tablero_envia_solo_el_fragmento(client, usuarios, orden_en_costura):
+    services.detener(orden_en_costura, usuarios["op_prod"], "Máquina en mantención")
+    services.pedir_cambio(orden_en_costura, usuarios["op_prod"], "Sigue Pedro")
+    respuesta = entrar(client, usuarios["lider"]).get(reverse("tablero"), HTTP_HX_REQUEST="true")
+    html = respuesta.content.decode()
+    assert "<html" not in html and "Producción (1)" in html
+    assert '<div id="avisos" hx-swap-oob="true">' in html and "Máquina en mantención" in html
+    assert "Piden cambio de operario (1)" in html
+    assert "HX-Request" in respuesta["Vary"]
+
+
+def test_refresco_de_mi_area_envia_solo_la_cola(client, usuarios, orden_en_costura):
+    respuesta = entrar(client, usuarios["op_prod"]).get(reverse("mi_area"), HTTP_HX_REQUEST="true")
+    html = respuesta.content.decode()
+    assert "<html" not in html and "Después te toca (0)" in html
+    assert "HX-Request" in respuesta["Vary"]
 
 
 def test_mi_area_avisa_si_la_lider_cambia_el_trabajo_en_curso(

@@ -1,17 +1,41 @@
+x-registros: &registros
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
 services:
   db:
     image: postgres:17
     restart: unless-stopped
+    <<: *registros
     environment:
       POSTGRES_DB: ${DB_NAME}
-      POSTGRES_USER: ${DB_USER}
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_USER: ${DB_ADMIN_USER}
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD}
+      DB_APP_USER: ${DB_USER}
+      DB_APP_PASSWORD: ${DB_PASSWORD}
     volumes:
       - datos:/var/lib/postgresql/data
+      - ./deploy/initdb:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_ADMIN_USER} -d ${DB_NAME}"]
       interval: 5s
       retries: 10
+
+  migrar:
+    build: .
+    env_file: app/.env
+    environment:
+      DB_HOST: db
+      DB_USER: ${DB_ADMIN_USER}
+      DB_PASSWORD: ${DB_ADMIN_PASSWORD}
+    command: ["python", "manage.py", "migrate", "--noinput"]
+    <<: *registros
+    depends_on:
+      db:
+        condition: service_healthy
 
   web:
     build: .
@@ -22,17 +46,19 @@ services:
       SECURE_SSL_REDIRECT: "False"
       COOKIES_SEGURAS: "False"
     restart: unless-stopped
+    <<: *registros
     depends_on:
-      db:
-        condition: service_healthy
+      migrar:
+        condition: service_completed_successfully
     volumes:
       - media:/app/media
       - estaticos:/app/staticfiles
       - logs:/app/logs
 
   nginx:
-    image: nginx:1.27-alpine
+    image: nginx:1.30-alpine
     restart: unless-stopped
+    <<: *registros
     ports:
       - "8080:80"
     volumes:

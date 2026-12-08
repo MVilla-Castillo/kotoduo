@@ -1,42 +1,9 @@
 {% extends "base.html" %}
-{% load permisos_tags %}
 {% block titulo %}Tablero{% endblock %}
 {% block contenido %}
 <h1>Tablero de producción</h1>
-<div id="avisos">
-  <p class="ayuda">Se actualiza solo cada 5 segundos. Última vez: {% now "H:i:s" %}.</p>
-  {% if detenidas %}
-  <section class="aviso">
-    <h2>Trabajos detenidos ({{ detenidas|length }})</h2>
-    {% for o in detenidas %}
-      <a class="fila" href="{{ o.get_absolute_url }}"><strong>{{ o.codigo }}</strong> {{ o.etapa_actual.nombre }}: {{ o.motivo_detencion }}</a>
-    {% endfor %}
-  </section>
-  {% endif %}
-  {% puede user "asignar" as puede_asignar %}
-  {% if puede_asignar and cambios_pedidos %}
-  <section class="tarjeta">
-    <h2>Piden cambio de operario ({{ cambios_pedidos|length }})</h2>
-    {% for o in cambios_pedidos %}
-      <a class="fila" href="{{ o.get_absolute_url }}"><strong>{{ o.codigo }}</strong> {{ o.etapa_actual.nombre }} · {{ o.asignado_a }}: {{ o.motivo_cambio }}</a>
-    {% endfor %}
-  </section>
-  {% endif %}
-</div>
-<div id="tablero" class="kanban" hx-get="{% url 'tablero' %}" hx-trigger="every 5s" hx-select="#tablero > section" hx-select-oob="#avisos">
-  <section class="columna">
-    <h2>Esperando diseño ({{ esperando|length }})</h2>
-    {% for o in esperando %}{% include "produccion/_tarjeta.html" %}{% empty %}<p class="vacio">Sin trabajos</p>{% endfor %}
-  </section>
-  {% for area, ordenes in columnas %}
-  <section class="columna">
-    <h2>{{ area }} ({{ ordenes|length }})</h2>
-    {% for o in ordenes %}{% include "produccion/_tarjeta.html" %}{% empty %}<p class="vacio">Sin trabajos</p>{% endfor %}
-  </section>
-  {% endfor %}
-  <section class="columna">
-    <h2>Terminadas recientes</h2>
-    {% for o in terminadas %}{% include "produccion/_tarjeta.html" %}{% empty %}<p class="vacio">Sin trabajos</p>{% endfor %}
-  </section>
+<div id="avisos">{% include "produccion/_avisos.html" %}</div>
+<div id="tablero" class="kanban" hx-get="{% url 'tablero' %}" hx-trigger="every 5s">
+  {% include "produccion/_columnas.html" %}
 </div>
 {% endblock %}

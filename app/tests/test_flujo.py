@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import DatabaseError, transaction
+from django.db import DatabaseError, connection, transaction
 from django.utils import timezone
 
 from produccion import services
@@ -194,6 +194,10 @@ def test_cp18_eventos_no_se_modifican_ni_eliminan(orden):
         Evento.objects.filter(pk=evento.pk).update(accion=Accion.AVANZADA)
     with pytest.raises(DatabaseError), transaction.atomic():
         Evento.objects.filter(pk=evento.pk).delete()
+    with pytest.raises(DatabaseError, match="historial"), transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+        cursor.execute("TRUNCATE produccion_evento CASCADE")
+    assert orden.eventos.count() == 1
 
 
 def test_cp19_ruta_configurada_se_respeta(usuarios, datos_orden, aceptar_diseno):

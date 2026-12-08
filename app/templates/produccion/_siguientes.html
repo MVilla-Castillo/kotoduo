@@ -1,0 +1,11 @@
+{% if cambio %}<p class="aviso"><a href="{% url 'mi_area' %}">La líder cambió tus asignaciones. Toca aquí para actualizar.</a></p>{% endif %}
+<section class="tarjeta">
+  <h2>Después te toca ({{ siguientes|length }})</h2>
+  {% for o in siguientes %}
+    <a class="fila" href="{{ o.get_absolute_url }}"><strong>{{ o.codigo }}</strong> {{ o.etapa_actual.nombre }}
+      {% if o.prioritaria %}<span class="chip chip-azul">Prioritaria</span>{% endif %}</a>
+    {% if forloop.first %}{% include "produccion/_ficha.html" %}{% endif %}
+  {% empty %}
+    <p class="vacio">No tienes otro trabajo asignado.</p>
+  {% endfor %}
+</section>
