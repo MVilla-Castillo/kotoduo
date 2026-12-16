@@ -176,7 +176,7 @@ def test_cp20_tablero_muestra_areas_siguiente_y_detenidas(client, usuarios, orde
     assert "Sublimación (0)" in html and "Producción (1)" in html
     assert "Sigue: Embalaje (Producción)" in html
     assert "Trabajos detenidos" in html and "Máquina en mantención" in html
-    assert 'hx-trigger="every 5s"' in html
+    assert 'hx-trigger="every 5s, visibilitychange from:document"' in html
 
 
 def test_operario_pide_cambio_y_la_lider_lo_ve_aparte(client, usuarios, orden_en_costura):
@@ -260,7 +260,7 @@ def test_disenador_ve_lo_que_debe_subir_y_vuelve_a_su_lista(client, usuarios, or
     html = respuesta.content.decode()
     assert respuesta.redirect_chain[-1][0] == reverse("mi_area")
     assert "No hay órdenes esperando diseño" in html and orden.codigo in html
-    assert 'hx-trigger="every 5s"' in html
+    assert 'hx-trigger="every 5s, visibilitychange from:document"' in html
     html = client.get(reverse("mi_area"), HTTP_HX_REQUEST="true").content.decode()
     assert "<html" not in html and "Esperando al cliente (1)" in html
 
@@ -402,3 +402,15 @@ def test_cp34_tablero_no_repite_consultas_por_tarjeta(
     entrar(client, usuarios["lider"])
     with django_assert_max_num_queries(15):
         client.get(reverse("tablero"))
+
+
+def test_cp34_mi_area_de_diseno_no_repite_consultas_por_orden(
+    client, usuarios, datos_orden, django_assert_max_num_queries
+):
+    for _ in range(10):
+        orden = services.crear_orden(usuarios["ventas"], datos_orden)
+        services.subir_diseno(orden, usuarios["diseno"], archivo_png())
+        services.respuesta_cliente(orden, usuarios["ventas"], False, "Otro color")
+    entrar(client, usuarios["diseno"])
+    with django_assert_max_num_queries(8):
+        client.get(reverse("mi_area"), HTTP_HX_REQUEST="true")

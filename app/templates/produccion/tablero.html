@@ -3,7 +3,7 @@
 {% block contenido %}
 <h1>Tablero de producción</h1>
 <div id="avisos">{% include "produccion/_avisos.html" %}</div>
-<div id="tablero" class="kanban" hx-get="{% url 'tablero' %}" hx-trigger="every 5s">
+<div id="tablero" class="kanban" hx-get="{% url 'tablero' %}" hx-trigger="every 5s, visibilitychange from:document">
   {% include "produccion/_columnas.html" %}
 </div>
 {% endblock %}
