@@ -39,7 +39,7 @@ Sistema web para que cada trabajo de Kotoduo avance por sus etapas sin depender 
    ```powershell
    cd app
    uv venv .venv
-   uv pip install -r requirements.txt
+   uv pip install -r requirements-dev.txt
    copy .env.example .env
    ```
 
