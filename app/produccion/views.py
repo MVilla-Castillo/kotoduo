@@ -82,7 +82,7 @@ def espera_al_cliente(orden):
 def mi_area(request):
     usuario = request.user
     if usuario.rol == Rol.DISENO:
-        esperando = Orden.objects.filter(estado=Estado.ESPERANDO_DISENO)
+        esperando = Orden.objects.filter(estado=Estado.ESPERANDO_DISENO).prefetch_related("disenos")
         plantilla = "produccion/mi_area_diseno.html"
         if es_refresco(request):
             plantilla = "produccion/_disenos.html"

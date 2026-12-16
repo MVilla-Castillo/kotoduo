@@ -2,7 +2,7 @@
 {% block titulo %}Diseños{% endblock %}
 {% block contenido %}
 <h1>Diseños</h1>
-<div id="disenos" hx-get="{% url 'mi_area' %}" hx-trigger="every 5s">
+<div id="disenos" hx-get="{% url 'mi_area' %}" hx-trigger="every 5s, visibilitychange from:document">
   {% include "produccion/_disenos.html" %}
 </div>
 {% endblock %}

@@ -23,7 +23,7 @@
     <p class="vacio">No tiene trabajos para avanzar. La líder de producción le asignará el siguiente.</p>
   {% endif %}
 </section>
-<div id="siguientes" hx-get="{% url 'mi_area' %}?actual={{ firma|urlencode }}" hx-trigger="every 5s">
+<div id="siguientes" hx-get="{% url 'mi_area' %}?actual={{ firma|urlencode }}" hx-trigger="every 5s, visibilitychange from:document">
   {% include "produccion/_siguientes.html" %}
 </div>
 {% endblock %}
