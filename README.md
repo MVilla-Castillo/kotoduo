@@ -15,7 +15,8 @@ Sistema web para que cada trabajo de Kotoduo avance por sus etapas sin depender 
 | `app/tests/` | Pruebas automáticas (pytest) |
 | `app/pruebas_carga/` | Prueba de carga y estrés (Locust) |
 | `tools/` | Scripts de Windows: iniciar, PostgreSQL local, respaldo y restauración |
-| `Dockerfile`, `docker-compose.yml`, `deploy/` | Despliegue tipo producción: Nginx + Gunicorn + PostgreSQL |
+| `Dockerfile`, `docker-compose.yml`, `deploy/` | Despliegue en el servidor: Nginx + Gunicorn + PostgreSQL, respaldo y restauración |
+| `MANTENCION.md` | Plan de mantención: roles, frecuencias, herramientas y próximos pasos |
 
 ## 1. Primera vez (Windows)
 
@@ -107,10 +108,13 @@ El sistema corre en el servidor Linux del local con Docker. Los celulares y PC d
    ```bash
    git clone https://github.com/MVilla-Castillo/kotoduo.git
    cd kotoduo
+   git tag
+   git checkout v1.0
    cp app/.env.example app/.env
    cp deploy/db.env.example deploy/db.env
    ```
 
+   `git tag` lista las versiones; usar la más nueva en vez de `v1.0`.
 4. Abrir `app/.env` con `nano app/.env` y completar:
    - `SECRET_KEY`: pegar lo que muestra `python3 -c "import secrets; print(secrets.token_urlsafe(50))"`.
    - `DB_USER=kotoduo_app` y `DB_PASSWORD` con una clave nueva: es el usuario con que la aplicación entra a la base.
@@ -134,7 +138,6 @@ No usar `seed_demo` en el servidor real: crea usuarios de ejemplo que comparten 
 
 | Para | Comando, desde la carpeta `kotoduo` |
 |---|---|
-| Instalar una versión nueva | `git pull` y repetir el `up` del paso 5 |
 | Ver los registros | `sudo docker compose -p kotoduo logs -f web` |
 | Detener | `sudo docker compose -p kotoduo down`. Nunca agregar `-v`: borra la base y los diseños |
 
@@ -142,15 +145,62 @@ Nginx sirve los archivos estáticos y pasa el resto a Gunicorn, con 3 procesos s
 
 Pendiente antes del uso real: un certificado HTTPS propio del servidor en Nginx, instalado en los celulares de la empresa; después, quitar `SECURE_SSL_REDIRECT=False` y `COOKIES_SEGURAS=False` de `docker-compose.yml`.
 
+### Versiones
+
+`main` es la versión de producción: solo cambia por un pull request con las pruebas automáticas aprobadas (ver [CONTRIBUTING.md](CONTRIBUTING.md)). Cada versión que se instala en el servidor lleva una etiqueta, por ejemplo `v1.1`. GitHub no se conecta al servidor: el servidor descarga la versión.
+
+| Para | Comandos, desde la carpeta `kotoduo` |
+|---|---|
+| Instalar una versión nueva | `sudo bash deploy/respaldo.sh`, `git fetch --tags`, `git checkout v1.1` y repetir el `up` del paso 5 |
+| Volver a la versión anterior | `git checkout v1.0` y repetir el `up` del paso 5. Si la versión nueva traía cambios en la base (migraciones nuevas), usar además el respaldo tomado antes de instalarla, como dice la sección 5 |
+
+### Acceso desde fuera del local (próximo paso, no implementado)
+
+Hoy solo se entra desde el Wi-Fi del local. Si alguien necesita entrar desde fuera, la opción prevista es una VPN con WireGuard en el servidor o en el router: la persona conecta su celular a la VPN y abre la misma dirección `http://192.168.1.50:8080`. El sistema sigue sin publicarse en internet: el router solo abre el puerto UDP de WireGuard, que no responde a quien no tenga una llave. Cada persona tiene su propia llave, que se revoca cuando deja la empresa. No redirigir el puerto 8080 a internet: dejaría el inicio de sesión expuesto a cualquiera.
+
 ## 5. Respaldo y restauración
+
+### En el servidor (Docker)
+
+```bash
+sudo bash deploy/respaldo.sh
+```
+
+Guarda en `/var/backups/kotoduo/<fecha>` la base (`pg_dump`), los diseños (`media.tar.gz`) y la huella SHA-256 de cada archivo, y borra los respaldos de más de 30 días. Para otra carpeta: `sudo bash deploy/respaldo.sh /ruta`.
+
+Respaldo diario automático: abrir `sudo crontab -e` y agregar esta línea, con la ruta donde quedó la carpeta `kotoduo`:
+
+```
+0 23 * * * bash /home/usuario/kotoduo/deploy/respaldo.sh >> /var/log/kotoduo-respaldo.log 2>&1
+```
+
+Regla 3-2-1: una vez a la semana, copiar `/var/backups/kotoduo` a un disco externo y a una carpeta en la nube, por ejemplo `sudo rsync -a /var/backups/kotoduo/ /media/disco/kotoduo/`.
+
+Prueba de restauración, una vez al mes:
+
+```bash
+sudo bash deploy/restaurar.sh /var/backups/kotoduo/<fecha> kotoduo_prueba_dic
+```
+
+Comprueba las huellas y rechaza un respaldo alterado, restaura en la base nueva del segundo argumento (por defecto `kotoduo_restaurada`) sin tocar la que está en uso y muestra cuántas órdenes y eventos tiene.
+
+Usar un respaldo después de una falla:
+
+1. Restaurarlo en una base nueva: `sudo bash deploy/restaurar.sh /var/backups/kotoduo/<fecha> kotoduo_15dic`.
+2. En `app/.env`, cambiar `DB_NAME=kotoduo_15dic` y repetir el `up` del paso 5 de la sección 4.
+3. Recuperar los diseños: `sudo docker compose -p kotoduo exec -T web tar -C /app -xzf - < /var/backups/kotoduo/<fecha>/media.tar.gz`.
+
+La base anterior queda intacta para revisar qué pasó.
+
+### En el PC de desarrollo (Windows)
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\tools\respaldo.ps1
 powershell -ExecutionPolicy Bypass -File .\tools\restaurar.ps1 -Carpeta <carpeta del respaldo>
 ```
 
-Los scripts respaldan la base `kotoduo_impl` del PC de desarrollo con los programas de PostgreSQL de `%USERPROFILE%\.kotoduo\pgsql\bin`; todavía no respaldan la base de Docker del servidor Linux. El respaldo queda en `%USERPROFILE%\.kotoduo\respaldos` y guarda la base (`pg_dump`), los diseños (`media.zip`) y la huella SHA-256 de cada archivo. La restauración rechaza un respaldo alterado y crea una base nueva, sin tocar la actual. Regla 3-2-1: copiar la carpeta a un disco externo y a la nube.
+Respaldan la base `kotoduo_impl` del PC de desarrollo con los programas de PostgreSQL de `%USERPROFILE%\.kotoduo\pgsql\bin`. El respaldo queda en `%USERPROFILE%\.kotoduo\respaldos`, con la base, los diseños (`media.zip`) y las huellas SHA-256. La restauración rechaza un respaldo alterado y crea una base nueva, sin tocar la actual.
 
-## 6. Trabajo en equipo
+## 6. Trabajo en equipo y mantención
 
-Ver [CONTRIBUTING.md](CONTRIBUTING.md).
+Ver [CONTRIBUTING.md](CONTRIBUTING.md) para el flujo de trabajo y [MANTENCION.md](MANTENCION.md) para el plan de mantención.

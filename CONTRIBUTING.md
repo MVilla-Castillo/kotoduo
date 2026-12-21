@@ -2,9 +2,9 @@
 
 ## Ramas
 
-- `main`: la versión entregada y estable. Solo cambia por un pull request desde `implementacion`.
-- `implementacion`: donde se junta el trabajo en curso.
-- Una rama por tarea, creada desde `implementacion`: `tarea/editar-orden`, `tarea/respaldo`, etc.
+- `main`: la versión de producción, la que se instala en el servidor. Solo cambia por un pull request con las pruebas automáticas aprobadas.
+- Una rama por tarea, creada desde `main`: `tarea/editar-orden`, `tarea/respaldo`, etc.
+- Cada versión que se instala lleva una etiqueta sobre `main`: `v1.0`, `v1.1`, etc.
 
 ## Flujo de una tarea
 
@@ -12,16 +12,24 @@
 2. Crear la rama desde la versión más nueva:
 
    ```powershell
-   git checkout implementacion
+   git checkout main
    git pull
    git checkout -b tarea/nombre-corto
    ```
 
 3. Programar siguiendo «Dónde va cada cambio» y agregar o ajustar su prueba.
 4. Correr `pytest` en local, como dice la sección 3 del README: sin `failed`.
-5. Subir la rama con `git push -u origin tarea/nombre-corto` y abrir en GitHub un pull request hacia `implementacion`. Las pruebas automáticas de GitHub (`.github/workflows/pruebas.yml`) deben pasar.
+5. Subir la rama con `git push -u origin tarea/nombre-corto` y abrir en GitHub un pull request hacia `main`. Las pruebas automáticas de GitHub (`.github/workflows/pruebas.yml`) deben pasar.
 6. El otro integrante revisa con la lista de abajo y aprueba. Nadie aprueba su propio cambio.
 7. Unir el pull request.
+8. Para instalarla en el servidor, etiquetar la versión y seguir «Versiones» en la sección 4 del README:
+
+   ```powershell
+   git checkout main
+   git pull
+   git tag v1.1
+   git push origin v1.1
+   ```
 
 ## Dónde va cada cambio
 
