@@ -2,7 +2,7 @@
 {% block titulo %}Administración{% endblock %}
 {% block contenido %}
 <h1>Administración</h1>
-<p class="ayuda">Cuentas, áreas y rutas de trabajo. El historial de cada orden está en su detalle.</p>
+<p class="ayuda">Cuentas, áreas, rutas de trabajo y respaldos. El historial de cada orden está en su detalle.</p>
 
 <section class="tarjeta">
   <h2>Usuarios</h2>
@@ -51,4 +51,10 @@
     <div class="botones"><a class="btn btn-principal" href="{% url 'tipo_nuevo' %}">Nuevo tipo de trabajo</a></div>
   </section>
 </div>
+
+<section class="tarjeta">
+  <h2>Respaldos</h2>
+  <p>Descargue una copia de la base y los diseños para guardarla fuera del servidor.</p>
+  <div class="botones"><a class="btn btn-principal" href="{% url 'respaldos' %}">Ver respaldos</a></div>
+</section>
 {% endblock %}

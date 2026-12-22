@@ -43,6 +43,7 @@ services:
     environment:
       DB_HOST: db
       DEBUG: "False"
+      RESPALDOS_DIR: /respaldos
     restart: unless-stopped
     <<: *registros
     depends_on:
@@ -52,6 +53,7 @@ services:
       - media:/app/media
       - estaticos:/app/staticfiles
       - logs:/app/logs
+      - /var/backups/kotoduo:/respaldos:ro
 
   nginx:
     image: nginx:1.30-alpine

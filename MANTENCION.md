@@ -65,8 +65,8 @@ Cada mes se revisan las mejoras con Kotoduo y se priorizan con MoSCoW.
 
 | Actividad | Frecuencia | Herramienta | Responsable |
 |---|---|---|---|
-| Respaldo de la base y los diseños con huella SHA-256 | Diario, 23:00 | `deploy/respaldo.sh` con cron | Automático |
-| Copia del respaldo a disco externo y a la nube (regla 3-2-1) | Semanal | `rsync` y carpeta en la nube | Administración |
+| Respaldo de la base y los diseños con huella SHA-256 | Diario, 23:00, y al encender la instancia | `deploy/respaldo.sh` con cron | Automático |
+| Copia del respaldo a un disco externo cifrado (regla 3-2-1) | Semanal | Administración → Respaldos, en el sistema | Administración |
 | Restauración de prueba en una base nueva | Mensual | `deploy/restaurar.sh` | Responsable técnico |
 | Vulnerabilidades de dependencias | Cada cambio y mensual | GitHub Actions con `pip-audit` | Responsable técnico |
 | Imágenes de Docker al día | Mensual | `docker compose pull` y el `up` del README | Responsable técnico |
@@ -84,7 +84,7 @@ Ya configurado en el repositorio: `seguridad.log` rota a los 5 MB y guarda 5 arc
 |---|---|---|
 | Instalar en EC2 siguiendo el README | Responsable técnico | `docker compose ps` muestra `db`, `web` y `nginx` en `Up` |
 | HTTPS con el certificado de Let's Encrypt para el subdominio de DuckDNS | Responsable técnico | `certbot renew --dry-run` sin errores y ZAP sin alertas con HTTPS y HSTS activo |
-| Respaldo diario con cron y copia en el PC | Responsable técnico y Administración | 7 respaldos diarios seguidos y una restauración de prueba |
+| Respaldo diario con cron y copia desde Administración → Respaldos | Responsable técnico y Administración | 7 respaldos diarios seguidos, una descarga de Administración y una restauración de prueba con ese archivo |
 | Prueba con 5 operarios (CP-22) | Responsable de usabilidad | Éxito ≥ 80 % y satisfacción ≥ 4 de 5 |
 | Repetir la prueba de carga (CP-23) en el servidor real | Responsable técnico | p95 ≤ 2 s con 20 usuarios |
 
@@ -97,8 +97,10 @@ Se pasa a la etapa siguiente solo cuando una métrica lo pide.
 | 0. Actual | — | 3 procesos de Gunicorn; unos 150 usuarios medidos |
 | 1. Más servidor | p95 > 1 s sostenido o CPU > 70 % | Más núcleos y `WEB_CONCURRENCY` = 2 × núcleos + 1 |
 | 2. Caché | El tablero domina la carga | Guardar el fragmento del tablero unos segundos en la caché de Django |
-| 3. Acceso desde fuera | Alguien necesita entrar fuera del local | VPN con WireGuard en el servidor o el router; el sistema sigue sin publicarse en internet (README, sección 4) |
+| 3. Cerrar el acceso | Con la instancia pagada | 443 solo desde la IP del local o por VPN con WireGuard, y límite de peticiones al inicio de sesión en Nginx |
 | 4. Varias sucursales | Más de un local | PostgreSQL administrado en la nube, diseños en almacenamiento de objetos y varias copias de `web` detrás de Nginx |
+
+Mejora funcional pendiente: que Administración exporte las órdenes y el historial a CSV para abrirlos en Excel. Es una copia legible, no reemplaza al respaldo.
 
 ## Indicadores
 

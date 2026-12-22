@@ -214,15 +214,18 @@ sudo bash deploy/respaldo.sh
 
 Guarda en `/var/backups/kotoduo/<fecha>` la base (`pg_dump`), los diseños (`media.tar.gz`) y la huella SHA-256 de cada archivo, y borra los respaldos de más de 30 días. Para otra carpeta: `sudo bash deploy/respaldo.sh /ruta`.
 
-Respaldo diario automático: abrir `sudo crontab -e` y agregar esta línea, con la ruta donde quedó la carpeta `kotoduo`:
+Respaldo automático cada día a las 23:00 y cada vez que la instancia enciende: abrir `sudo crontab -e` y agregar estas líneas, con la ruta donde quedó la carpeta `kotoduo`:
 
 ```
 0 23 * * * bash /home/ubuntu/kotoduo/deploy/respaldo.sh >> /var/log/kotoduo-respaldo.log 2>&1
+@reboot sleep 120 && bash /home/ubuntu/kotoduo/deploy/respaldo.sh >> /var/log/kotoduo-respaldo.log 2>&1
 ```
 
-Si la instancia está detenida a las 23:00, el respaldo de cron no corre: en Learner Lab, ejecutar `sudo bash deploy/respaldo.sh` antes de cerrar la sesión.
+En Learner Lab la instancia suele estar detenida a las 23:00: el respaldo al encender guarda lo que se hizo en la sesión anterior.
 
-Regla 3-2-1: los respaldos quedan en el mismo disco de la instancia. Bajarlos al PC con FileZilla o con `scp -i kotoduo.pem -r ubuntu@203.0.113.10:/var/backups/kotoduo .`, y una vez a la semana copiarlos a un disco externo.
+Regla 3-2-1: los respaldos quedan en el mismo disco de la instancia. Una vez a la semana, Administración entra a **Administración → Respaldos**, descarga el más reciente (un archivo `.tar` con la base, los diseños y las huellas) y lo copia a un disco externo cifrado. La descarga queda en `seguridad.log`. La página lee `/var/backups/kotoduo`, la carpeta por defecto de `respaldo.sh`. Quien tenga la llave también puede bajarlos con `scp -i kotoduo.pem -r ubuntu@203.0.113.10:/var/backups/kotoduo .`.
+
+Para restaurar un respaldo descargado, subirlo a la instancia y extraerlo con `tar -xf kotoduo_<fecha>.tar -C /var/backups/kotoduo`; queda la carpeta `<fecha>` que usa `restaurar.sh`.
 
 Prueba de restauración, una vez al mes:
 

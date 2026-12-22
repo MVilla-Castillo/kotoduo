@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block titulo %}Respaldos{% endblock %}
+{% block contenido %}
+<h1>Respaldos</h1>
+<p class="ayuda">El servidor respalda la base y los diseños cada día a las 23:00 y cada vez que enciende, y guarda los últimos 30 días. Una vez a la semana, descargue el más reciente y cópielo a un disco externo cifrado: contiene todos los datos del sistema.</p>
+
+<section class="tarjeta">
+  <div class="tabla-scroll">
+    <table>
+      <thead><tr><th>Fecha</th><th>Tamaño</th><th>Archivo</th></tr></thead>
+      <tbody>
+        {% for respaldo in respaldos %}
+        <tr>
+          <td>{{ respaldo.fecha|date:"d-m-Y H:i" }}</td>
+          <td>{{ respaldo.tamano|filesizeformat }}</td>
+          <td><a class="btn" href="{% url 'respaldo_descargar' respaldo.nombre %}">Descargar</a></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="3" class="vacio">Todavía no hay respaldos.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="botones"><a class="btn" href="{% url 'panel' %}">Volver a Administración</a></div>
+</section>
+{% endblock %}

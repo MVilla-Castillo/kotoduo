@@ -1,4 +1,8 @@
 import logging
+import re
+import tarfile
+import tempfile
+from datetime import datetime
 
 from axes.models import AccessAttempt
 from axes.utils import reset
@@ -6,18 +10,21 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
+from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from cuentas import permisos
 from cuentas.models import Usuario
+from cuentas.signals import ip
 from produccion import services
 from produccion.models import Area, TipoTrabajo
 
 from .forms import AreaForm, EtapasFormSet, TipoTrabajoForm, UsuarioForm
 
 log = logging.getLogger("seguridad")
+NOMBRE_RESPALDO = re.compile(r"\d{4}-\d{2}-\d{2}_\d{6}")
 
 
 def mostrar_formulario(request, titulo, form, etapas=None):
@@ -119,3 +126,37 @@ def guardar_etapas(tipo, etapas):
             etapa.secuencia = siguiente
             siguiente += 1
         etapa.save()
+
+
+def listar_respaldos():
+    carpeta = settings.RESPALDOS_DIR
+    if not carpeta.is_dir():
+        return []
+    respaldos = []
+    for respaldo in carpeta.iterdir():
+        if respaldo.is_dir() and NOMBRE_RESPALDO.fullmatch(respaldo.name):
+            respaldos.append({
+                "nombre": respaldo.name,
+                "fecha": datetime.strptime(respaldo.name, "%Y-%m-%d_%H%M%S"),
+                "tamano": sum(archivo.stat().st_size for archivo in respaldo.iterdir()),
+            })
+    return sorted(respaldos, key=lambda respaldo: respaldo["nombre"], reverse=True)
+
+
+@login_required
+def respaldos(request):
+    permisos.exigir(request.user, permisos.ADMINISTRAR)
+    return render(request, "administracion/respaldos.html", {"respaldos": listar_respaldos()})
+
+
+@login_required
+def respaldo_descargar(request, nombre):
+    permisos.exigir(request.user, permisos.ADMINISTRAR)
+    if nombre not in [respaldo["nombre"] for respaldo in listar_respaldos()]:
+        raise Http404
+    archivo = tempfile.TemporaryFile()
+    with tarfile.open(fileobj=archivo, mode="w") as tar:
+        tar.add(settings.RESPALDOS_DIR / nombre, arcname=nombre)
+    archivo.seek(0)
+    log.info("RESPALDO_DESCARGADO respaldo=%s por=%s ip=%s", nombre, request.user.username, ip(request))
+    return FileResponse(archivo, as_attachment=True, filename=f"kotoduo_{nombre}.tar")
