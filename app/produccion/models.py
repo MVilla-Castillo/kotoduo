@@ -60,12 +60,22 @@ class Etapa(models.Model):
                 return etapa
         return None
 
+    def anterior(self):
+        anterior = None
+        for etapa in self.tipo.etapas.all():
+            if etapa.secuencia < self.secuencia:
+                anterior = etapa
+        return anterior
+
 
 class Orden(models.Model):
     class Estado(models.TextChoices):
         ESPERANDO_DISENO = "esperando_diseno", "Esperando diseño"
         EN_PRODUCCION = "en_produccion", "En producción"
         TERMINADA = "terminada", "Terminada"
+        ANULADA = "anulada", "Anulada"
+
+    CERRADAS = [Estado.TERMINADA, Estado.ANULADA]
 
     codigo = models.CharField("código", max_length=12, unique=True, null=True, editable=False)
     tipo = models.ForeignKey(
@@ -83,6 +93,7 @@ class Orden(models.Model):
     prioritaria = models.BooleanField(default=False)
     motivo_detencion = models.TextField("motivo de detención", blank=True)
     motivo_cambio = models.TextField("motivo del cambio de operario pedido", blank=True)
+    motivo_anulacion = models.TextField("motivo de anulación", blank=True)
     creada_por = models.ForeignKey(USUARIO, on_delete=models.PROTECT, related_name="creadas")
     creada_en = models.DateTimeField(auto_now_add=True)
     actualizada_en = models.DateTimeField(auto_now=True)
@@ -95,7 +106,7 @@ class Orden(models.Model):
         constraints = [
             models.CheckConstraint(condition=models.Q(cantidad__gt=0), name="orden_cantidad_positiva"),
             models.CheckConstraint(
-                condition=models.Q(estado__in=["esperando_diseno", "en_produccion", "terminada"]),
+                condition=models.Q(estado__in=["esperando_diseno", "en_produccion", "terminada", "anulada"]),
                 name="orden_estado_valido",
             ),
             models.CheckConstraint(
@@ -116,8 +127,12 @@ class Orden(models.Model):
         return bool(self.motivo_detencion)
 
     @property
+    def cerrada(self):
+        return self.estado in self.CERRADAS
+
+    @property
     def atrasada(self):
-        return self.estado != self.Estado.TERMINADA and self.fecha_entrega < timezone.localdate()
+        return self.estado not in self.CERRADAS and self.fecha_entrega < timezone.localdate()
 
     @property
     def diseno_actual(self):
@@ -128,13 +143,15 @@ class Orden(models.Model):
     def siguiente_paso(self):
         if self.estado == self.Estado.TERMINADA:
             return "Trabajo terminado."
+        if self.estado == self.Estado.ANULADA:
+            return "Orden anulada."
         if self.estado == self.Estado.ESPERANDO_DISENO:
             diseno = self.diseno_actual
             if diseno and diseno.estado == VersionDiseno.Estado.ESPERANDO:
                 return "Ventas registra la respuesta del cliente."
             return "Diseño sube el diseño."
         if self.detenida:
-            return "La líder de producción revisa el motivo y reanuda el trabajo."
+            return "La líder, Administración o Ventas revisan el motivo y reanudan el trabajo."
         if self.asignado_a:
             return f"{self.asignado_a} termina {self.etapa_actual.nombre}."
         return f"La líder de producción asigna {self.etapa_actual.nombre} a un operario de {self.etapa_actual.area}."
@@ -227,6 +244,8 @@ class Evento(models.Model):
         CAMBIO_PEDIDO = "cambio_pedido", "Cambio de operario pedido"
         CAMBIO_RECHAZADO = "cambio_rechazado", "Cambio de operario rechazado"
         PRIORIDAD = "prioridad", "Prioridad cambiada"
+        DEVUELTA = "devuelta", "Devuelta a la etapa anterior"
+        ANULADA = "anulada", "Anulada"
 
     orden = models.ForeignKey(Orden, on_delete=models.PROTECT, related_name="eventos")
     usuario = models.ForeignKey(USUARIO, on_delete=models.PROTECT, related_name="eventos")

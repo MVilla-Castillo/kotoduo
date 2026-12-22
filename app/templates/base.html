@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block titulo %}Producción{% endblock %} · Kotoduo</title>
-  <meta name="htmx-config" content='{"includeIndicatorStyles": false}'>
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false, "timeout": 10000}'>
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
   <script src="{% static 'js/htmx.min.js' %}" defer></script>
   <script src="{% static 'js/pausa.js' %}" defer></script>
@@ -29,6 +29,7 @@
   </header>
   {% endif %}
   <main class="contenido">
+    {% if user.is_authenticated %}<p id="sin-conexion" class="aviso" role="alert" hidden>Sin conexión: lo que ve puede no estar al día.</p>{% endif %}
     {% for m in messages %}<p class="mensaje {{ m.tags }}" role="status">{{ m }}</p>{% endfor %}
     {% block contenido %}{% endblock %}
   </main>

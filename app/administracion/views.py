@@ -12,6 +12,7 @@ from django.views.decorators.http import require_POST
 
 from cuentas import permisos
 from cuentas.models import Usuario
+from produccion import services
 from produccion.models import Area, TipoTrabajo
 
 from .forms import AreaForm, EtapasFormSet, TipoTrabajoForm, UsuarioForm
@@ -64,7 +65,9 @@ def formulario_usuario(request, pk=None):
         titulo = f"Editar usuario {usuario.username}"
     form = UsuarioForm(request.POST or None, instance=usuario, editor=request.user)
     if form.is_valid():
-        form.save()
+        with transaction.atomic():
+            form.save()
+            services.liberar_asignaciones(request.user)
         messages.success(request, f"Usuario {usuario.username} guardado.")
         return redirect("panel")
     return mostrar_formulario(request, titulo, form)
@@ -100,6 +103,7 @@ def formulario_tipo(request, pk=None):
         with transaction.atomic():
             form.save()
             guardar_etapas(tipo, etapas)
+            services.liberar_asignaciones(request.user)
         messages.success(request, f"Tipo de trabajo {tipo.nombre} guardado.")
         return redirect("panel")
     return mostrar_formulario(request, titulo, form, etapas)

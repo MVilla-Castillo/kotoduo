@@ -2,6 +2,7 @@ import hashlib
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import F, Q
 
 from cuentas import permisos
 from cuentas.models import Rol, Usuario
@@ -71,8 +72,8 @@ def crear_orden(usuario, datos):
 def editar_orden(orden, usuario, datos):
     orden = bloquear(orden)
     permisos.exigir(usuario, permisos.EDITAR_ORDEN, orden)
-    if orden.estado == Estado.TERMINADA:
-        raise ValidationError("Una orden terminada no se edita.")
+    if orden.estado in Orden.CERRADAS:
+        raise ValidationError("Una orden terminada o anulada no se edita.")
     if datos["tipo"] != orden.tipo and orden.estado != Estado.ESPERANDO_DISENO:
         raise ValidationError("El tipo de trabajo solo se cambia antes de pasar a producción.")
     cambios = {}
@@ -160,6 +161,8 @@ def asignar(orden, usuario, operario_id):
         operario = operarios_del_area(orden.etapa_actual.area_id).filter(pk=operario_id).first()
     if operario is None:
         raise ValidationError("Elija un operario del área de la etapa actual.")
+    if operario == orden.asignado_a and not orden.motivo_cambio:
+        return orden
     antes = orden.asignado_a
     orden.asignado_a = operario
     orden.motivo_cambio = ""
@@ -173,8 +176,8 @@ def asignar(orden, usuario, operario_id):
 def cambiar_prioridad(orden, usuario, prioritaria):
     orden = bloquear(orden)
     permisos.exigir(usuario, permisos.ASIGNAR, orden)
-    if orden.estado == Estado.TERMINADA:
-        raise ValidationError("Una orden terminada no cambia de prioridad.")
+    if orden.estado in Orden.CERRADAS:
+        raise ValidationError("Una orden terminada o anulada no cambia de prioridad.")
     if orden.prioritaria != prioritaria:
         orden.prioritaria = prioritaria
         orden.save()
@@ -188,7 +191,7 @@ def avanzar(orden, usuario, etapa_vista_id):
     permisos.exigir(usuario, permisos.AVANZAR)
     orden = bloquear(orden)
     if orden.estado != Estado.EN_PRODUCCION or str(orden.etapa_actual_id) != str(etapa_vista_id):
-        raise ValidationError("La orden ya fue avanzada por otra persona. Revise su estado actual.")
+        raise ValidationError("Esta etapa ya se registró o la orden cambió. Revise su estado actual.")
     permisos.exigir(usuario, permisos.AVANZAR, orden)
     if orden.detenida:
         raise ValidationError("La orden está detenida. La líder de producción debe reanudarla.")
@@ -198,10 +201,10 @@ def avanzar(orden, usuario, etapa_vista_id):
     destino = origen.siguiente()
     antes = orden.asignado_a
     orden.etapa_actual = destino
+    orden.motivo_cambio = ""
     nota = ""
     if not sigue_en_la_orden(antes, destino):
         orden.asignado_a = unico_operario(destino)
-        orden.motivo_cambio = ""
         if orden.asignado_a:
             nota = UNICA_PERSONA
     if destino is None:
@@ -270,3 +273,80 @@ def reanudar(orden, usuario):
     orden.save()
     registrar(orden, usuario, Accion.REANUDADA, {"Motivo resuelto": motivo}, orden.etapa_actual)
     return orden
+
+
+def destino_al_devolver(orden):
+    if orden.estado == Estado.TERMINADA:
+        return orden.tipo.etapas.last()
+    return orden.etapa_actual.anterior()
+
+
+@transaction.atomic
+def devolver(orden, usuario, motivo):
+    orden = bloquear(orden)
+    permisos.exigir(usuario, permisos.DEVOLVER, orden)
+    if orden.estado not in (Estado.EN_PRODUCCION, Estado.TERMINADA):
+        raise ValidationError("Solo se devuelven órdenes en producción o terminadas.")
+    motivo = (motivo or "").strip()
+    if not motivo:
+        raise ValidationError("Escriba por qué devuelve la orden.")
+    origen = orden.etapa_actual
+    destino = destino_al_devolver(orden)
+    antes = orden.asignado_a
+    if destino is None:
+        orden.estado = Estado.ESPERANDO_DISENO
+        orden.etapa_actual = None
+        orden.asignado_a = None
+        orden.motivo_detencion = ""
+        orden.disenos.filter(estado=VersionDiseno.Estado.ACEPTADA).update(estado=VersionDiseno.Estado.ESPERANDO)
+    else:
+        orden.estado = Estado.EN_PRODUCCION
+        orden.etapa_actual = destino
+        orden.asignado_a = unico_operario(destino)
+    orden.motivo_cambio = ""
+    orden.save()
+    detalle = {"Motivo": motivo, "Asignada a": f"{como_texto(antes)} → {como_texto(orden.asignado_a)}"}
+    registrar(orden, usuario, Accion.DEVUELTA, detalle, origen, destino)
+    return orden
+
+
+@transaction.atomic
+def anular(orden, usuario, motivo):
+    orden = bloquear(orden)
+    permisos.exigir(usuario, permisos.ANULAR, orden)
+    if orden.estado in Orden.CERRADAS:
+        raise ValidationError("La orden ya está terminada o anulada.")
+    motivo = (motivo or "").strip()
+    if not motivo:
+        raise ValidationError("Escriba por qué se anula la orden.")
+    antes = orden.get_estado_display()
+    origen = orden.etapa_actual
+    orden.estado = Estado.ANULADA
+    orden.etapa_actual = None
+    orden.asignado_a = None
+    orden.motivo_detencion = ""
+    orden.motivo_cambio = ""
+    orden.motivo_anulacion = motivo
+    orden.save()
+    registrar(orden, usuario, Accion.ANULADA, {"Estado": f"{antes} → Anulada", "Motivo": motivo}, origen)
+    return orden
+
+
+@transaction.atomic
+def liberar_asignaciones(usuario):
+    puede_seguir = Q(
+        asignado_a__is_active=True, asignado_a__rol=Rol.OPERARIO, asignado_a__area_id=F("etapa_actual__area_id"),
+    )
+    atascadas = Orden.objects.select_for_update(of=("self",)).filter(
+        estado=Estado.EN_PRODUCCION, asignado_a__isnull=False,
+    ).exclude(puede_seguir)
+    for orden in atascadas:
+        antes = orden.asignado_a
+        orden.asignado_a = unico_operario(orden.etapa_actual)
+        orden.motivo_cambio = ""
+        orden.save()
+        detalle = {
+            "Asignada a": f"{antes} → {como_texto(orden.asignado_a)}",
+            "Motivo": f"{antes} ya no puede avanzar esta etapa",
+        }
+        registrar(orden, usuario, Accion.ASIGNADA, detalle, orden.etapa_actual)

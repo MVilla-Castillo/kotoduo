@@ -5,7 +5,6 @@ from django.core.exceptions import ValidationError
 from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.views.decorators.http import require_POST
 from django.views.decorators.vary import vary_on_headers
 
 from cuentas import permisos
@@ -25,6 +24,16 @@ def con_sesion(vista):
         if request.headers.get("HX-Request"):
             return HttpResponse(headers={"HX-Redirect": reverse("login")})
         return redirect_to_login(request.get_full_path())
+
+    return revisar
+
+
+def solo_post(vista):
+    def revisar(request, codigo):
+        if request.method != "POST":
+            messages.info(request, "La acción no se registró. Revise la orden y vuelva a intentarlo.")
+            return redirect("orden_detalle", codigo=codigo)
+        return vista(request, codigo)
 
     return revisar
 
@@ -98,7 +107,7 @@ def mi_area(request):
     actual = mias[0] if mias else None
     firma = ""
     if actual:
-        firma = f"{actual.codigo}:{actual.etapa_actual_id}"
+        firma = f"{actual.codigo}:{actual.etapa_actual_id}:{actual.actualizada_en.timestamp()}"
     en_pantalla = request.GET.get("actual", firma)
     plantilla = "produccion/mi_area.html"
     if es_refresco(request):
@@ -164,11 +173,14 @@ def orden_detalle(request, codigo):
         "diseno": orden.diseno_actual,
         "eventos": None,
         "operarios": None,
+        "devolver_a": None,
     }
     if permisos.puede(request.user, permisos.ADMINISTRAR):
         contexto["eventos"] = orden.eventos.select_related("usuario", "etapa_origen", "etapa_destino")
     if orden.estado == Estado.EN_PRODUCCION and permisos.puede(request.user, permisos.ASIGNAR, orden):
         contexto["operarios"] = services.operarios_del_area(orden.etapa_actual.area_id)
+    if orden.estado in (Estado.EN_PRODUCCION, Estado.TERMINADA) and permisos.puede(request.user, permisos.DEVOLVER):
+        contexto["devolver_a"] = services.destino_al_devolver(orden) or "Esperando diseño"
     return render(request, "produccion/orden_detalle.html", contexto)
 
 
@@ -191,7 +203,7 @@ def volver(request, orden):
     return redirect(orden)
 
 
-@require_POST
+@solo_post
 @login_required
 def orden_avanzar(request, codigo):
     orden = get_object_or_404(Orden, codigo=codigo)
@@ -206,13 +218,13 @@ def orden_avanzar(request, codigo):
     return volver(request, orden)
 
 
-@require_POST
+@solo_post
 @login_required
 def orden_asignar(request, codigo):
     return ejecutar(request, codigo, services.asignar, request.POST.get("operario"), exito="etapa asignada.")
 
 
-@require_POST
+@solo_post
 @login_required
 def orden_prioridad(request, codigo):
     prioritaria = request.POST.get("prioritaria") == "1"
@@ -220,38 +232,38 @@ def orden_prioridad(request, codigo):
     return ejecutar(request, codigo, services.cambiar_prioridad, prioritaria, exito=exito)
 
 
-@require_POST
+@solo_post
 @login_required
 def orden_mantener(request, codigo):
     return ejecutar(request, codigo, services.mantener_asignacion, exito="se mantiene la asignación.")
 
 
-@require_POST
+@solo_post
 @login_required
 def orden_detener(request, codigo):
     return ejecutar(request, codigo, services.detener, request.POST.get("motivo"), exito="trabajo detenido.")
 
 
-@require_POST
+@solo_post
 @login_required
 def orden_pedir_cambio(request, codigo):
     exito = "pidió el cambio de operario. La líder lo verá en el tablero."
     return ejecutar(request, codigo, services.pedir_cambio, request.POST.get("motivo"), exito=exito)
 
 
-@require_POST
+@solo_post
 @login_required
 def orden_reanudar(request, codigo):
     return ejecutar(request, codigo, services.reanudar, exito="trabajo reanudado.")
 
 
-@require_POST
+@solo_post
 @login_required
 def diseno_subir(request, codigo):
     return ejecutar(request, codigo, services.subir_diseno, request.FILES.get("archivo"), exito="diseño subido.")
 
 
-@require_POST
+@solo_post
 @login_required
 def diseno_cliente(request, codigo):
     aceptado = request.POST.get("decision") == "aceptar"
@@ -265,3 +277,15 @@ def diseno_archivo(request, pk):
     version = get_object_or_404(VersionDiseno, pk=pk)
     archivo = version.archivo.open("rb")
     return FileResponse(archivo, content_type=version.tipo_contenido, filename=version.nombre_original)
+
+
+@solo_post
+@login_required
+def orden_devolver(request, codigo):
+    return ejecutar(request, codigo, services.devolver, request.POST.get("motivo"), exito="orden devuelta.")
+
+
+@solo_post
+@login_required
+def orden_anular(request, codigo):
+    return ejecutar(request, codigo, services.anular, request.POST.get("motivo"), exito="orden anulada.")
