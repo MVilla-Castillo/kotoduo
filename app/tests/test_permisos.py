@@ -13,8 +13,10 @@ ESPERADO = {
     permisos.ASIGNAR: [1, 1, 0, 0, 0],
     permisos.AVANZAR: [1, 1, 0, 0, 1],
     permisos.DETENER: [1, 1, 1, 1, 1],
-    permisos.REANUDAR: [0, 1, 0, 0, 0],
+    permisos.REANUDAR: [1, 1, 1, 0, 0],
     permisos.PEDIR_CAMBIO: [0, 0, 0, 0, 1],
+    permisos.DEVOLVER: [1, 1, 0, 0, 0],
+    permisos.ANULAR: [1, 1, 1, 0, 0],
     permisos.ADMINISTRAR: [1, 0, 0, 0, 0],
 }
 

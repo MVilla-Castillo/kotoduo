@@ -116,7 +116,7 @@ def test_cp19_area_tipo_y_ruta_desde_el_panel(client, usuarios, areas, datos_ord
     client.post(reverse("area_editar", args=[grabado.pk]), {"nombre": "Grabado láser"})
     grabado.refresh_from_db()
     assert grabado.nombre == "Grabado láser"
-    etapas =[(None, "Grabar", grabado), (None, "Embalar", areas["Producción"]), (None, "", None)]
+    etapas = [(None, "Grabar", grabado), (None, "Embalar", areas["Producción"]), (None, "", None)]
     client.post(reverse("tipo_nuevo"), datos_ruta("Souvenir", etapas))
     souvenir = TipoTrabajo.objects.get(nombre="Souvenir")
     assert list(souvenir.etapas.values_list("secuencia", "nombre")) == [(1, "Grabar"), (2, "Embalar")]

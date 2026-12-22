@@ -6,6 +6,7 @@
   {% if orden.prioritaria %}<span class="chip chip-azul">Prioritaria</span>{% endif %}</h1>
 <p class="ayuda">{{ orden.tipo }} · registrada por {{ orden.creada_por }} el {{ orden.creada_en|date:"d-m-Y H:i" }}</p>
 <p class="mensaje ahora"><strong>Ahora:</strong> {{ orden.siguiente_paso }}</p>
+{% if orden.estado == "anulada" %}<section class="aviso"><p><strong>Orden anulada:</strong> {{ orden.motivo_anulacion }}</p></section>{% endif %}
 
 {% if orden.detenida %}
 <section class="aviso">
@@ -16,7 +17,7 @@
       <button class="btn btn-principal" type="submit">Reanudar</button>
     </form>
   {% else %}
-    <p class="ayuda">Solo la líder de producción puede reanudarlo.</p>
+    <p class="ayuda">Lo reanuda la líder, Administración o Ventas.</p>
   {% endif %}
 </section>
 {% endif %}
@@ -37,7 +38,7 @@
     <h2>Ficha de producción</h2>
     {% include "produccion/_ficha.html" with o=orden %}
     {% puede user "editar_orden" orden as puede_editar %}
-    {% if puede_editar and orden.estado != "terminada" %}<a class="btn" href="{% url 'orden_editar' orden.codigo %}">Editar ficha</a>{% endif %}
+    {% if puede_editar and not orden.cerrada %}<a class="btn" href="{% url 'orden_editar' orden.codigo %}">Editar ficha</a>{% endif %}
   </section>
 
   <section class="tarjeta">
@@ -66,7 +67,7 @@
         {% else %}<button class="btn btn-principal btn-bloque" type="submit">Asignar</button>{% endif %}
       </form>
     {% endif %}
-    {% if puede_asignar and orden.estado != "terminada" %}
+    {% if puede_asignar and not orden.cerrada %}
       <form method="post" action="{% url 'orden_prioridad' orden.codigo %}">{% csrf_token %}
         {% if orden.prioritaria %}<button class="btn btn-bloque" type="submit" name="prioritaria" value="0">Quitar prioridad</button>
         {% else %}<button class="btn btn-bloque" type="submit" name="prioritaria" value="1">Marcar como prioritaria</button>{% endif %}
@@ -76,6 +77,27 @@
       {% puede user "detener" orden as puede_detener %}
       {% if puede_detener %}{% include "produccion/_detener.html" with o=orden %}{% endif %}
       {% if orden.asignado_a == user and not orden.motivo_cambio %}{% include "produccion/_pedir_cambio.html" with o=orden %}{% endif %}
+    {% endif %}
+    {% if devolver_a %}
+      <details class="confirmar">
+        <summary class="btn btn-bloque">Devolver a {{ devolver_a }}</summary>
+        <form method="post" action="{% url 'orden_devolver' orden.codigo %}">{% csrf_token %}
+          <label for="motivo-devolver">¿Por qué se devuelve? *</label>
+          <textarea id="motivo-devolver" name="motivo" rows="2" maxlength="500" required></textarea>
+          <button class="btn btn-peligro btn-bloque" type="submit">Devolver {{ orden.codigo }} a {{ devolver_a }}</button>
+        </form>
+      </details>
+    {% endif %}
+    {% puede user "anular" orden as puede_anular %}
+    {% if puede_anular and not orden.cerrada %}
+      <details class="confirmar">
+        <summary class="btn btn-bloque">Anular orden</summary>
+        <form method="post" action="{% url 'orden_anular' orden.codigo %}">{% csrf_token %}
+          <label for="motivo-anular">¿Por qué se anula? *</label>
+          <textarea id="motivo-anular" name="motivo" rows="2" maxlength="500" required></textarea>
+          <button class="btn btn-peligro btn-bloque" type="submit">Anular {{ orden.codigo }}</button>
+        </form>
+      </details>
     {% endif %}
   </section>
 </div>

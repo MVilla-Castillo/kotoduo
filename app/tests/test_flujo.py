@@ -150,12 +150,12 @@ def test_reasignar_responde_el_pedido(orden_en_costura, usuarios):
     assert (orden_en_costura.asignado_a, orden_en_costura.motivo_cambio) == (usuarios["op_prod2"], "")
 
 
-def test_pedido_sigue_mientras_el_operario_sigue_asignado(orden_en_costura, usuarios):
+def test_pedido_de_cambio_se_limpia_al_pasar_de_etapa(orden_en_costura, usuarios):
     orden = orden_en_costura
     services.pedir_cambio(orden, usuarios["op_prod"], "Sigue Pedro")
     services.avanzar(orden, usuarios["op_prod"], orden.etapa_actual_id)
     orden.refresh_from_db()
-    assert (orden.asignado_a, orden.motivo_cambio) == (usuarios["op_prod"], "Sigue Pedro")
+    assert (orden.asignado_a, orden.motivo_cambio) == (usuarios["op_prod"], "")
     services.avanzar(orden, usuarios["op_prod"], orden.etapa_actual_id)
     orden.refresh_from_db()
     assert (orden.estado, orden.asignado_a, orden.motivo_cambio) == (Estado.TERMINADA, None, "")
@@ -287,16 +287,16 @@ def test_cp26_sin_diseno_aceptado_no_se_asigna(orden, usuarios):
         services.asignar(orden, usuarios["lider"], usuarios["op_subli"].pk)
 
 
-def test_cp27_detener_exige_motivo_y_solo_la_lider_reanuda(orden_en_costura, usuarios):
+def test_cp27_detener_exige_motivo_y_reanudan_lider_administracion_o_ventas(orden_en_costura, usuarios):
     orden = orden_en_costura
     with pytest.raises(ValidationError):
         services.detener(orden, usuarios["op_prod"], "   ")
     services.detener(orden, usuarios["op_prod"], "Falta hilo")
     orden.refresh_from_db()
-    assert orden.siguiente_paso == "La líder de producción revisa el motivo y reanuda el trabajo."
+    assert orden.siguiente_paso == "La líder, Administración o Ventas revisan el motivo y reanudan el trabajo."
     with pytest.raises(ValidationError):
         services.avanzar(orden, usuarios["op_prod"], orden.etapa_actual_id)
-    for nombre in ("op_prod", "ventas", "admin"):
+    for nombre in ("op_prod", "op_subli", "diseno"):
         with pytest.raises(PermissionDenied):
             services.reanudar(orden, usuarios[nombre])
     services.reanudar(orden, usuarios["lider"])

@@ -2,7 +2,7 @@
 
 Sistema web para que cada trabajo de Kotoduo avance por sus etapas sin depender de que la líder de producción esté presente.
 
-**Flujo:** Ventas registra la orden → Diseño sube el diseño → Ventas registra el OK del cliente y la orden pasa a producción → la líder asigna la etapa a un operario desde el tablero; si el área tiene un solo operario activo, la etapa le queda asignada sola → el operario la termina desde el celular en 2 toques y, si la siguiente es de su misma área, sigue con ella sin esperar a la líder. Si debe seguir otra persona, el operario pide el cambio y la líder reasigna o lo mantiene. Cualquiera puede detener un trabajo con un motivo; solo la líder lo reanuda, y mientras tanto el operario sigue con el resto de su cola. Cada mensaje dice qué pasó y qué sigue. Todo queda en un historial que no se puede modificar.
+**Flujo:** Ventas registra la orden → Diseño sube el diseño → Ventas registra el OK del cliente y la orden pasa a producción → la líder asigna la etapa a un operario desde el tablero; si el área tiene un solo operario activo, la etapa le queda asignada sola → el operario la termina desde el celular en 2 toques y, si la siguiente es de su misma área, sigue con ella sin esperar a la líder. Si debe seguir otra persona, el operario pide el cambio y la líder reasigna o lo mantiene. Cualquiera puede detener un trabajo con un motivo; lo reanudan la líder, Administración o Ventas, y mientras tanto el operario sigue con el resto de su cola. Si una etapa se registró por error, la líder o Administración devuelven la orden a la etapa anterior. Si el cliente cancela, Ventas, la líder o Administración anulan la orden con un motivo. Cada mensaje dice qué pasó y qué sigue. Todo queda en un historial que no se puede modificar.
 
 **Tecnología:** Django 5.2, PostgreSQL 17 y HTMX. Django genera el HTML; no hay frontend que compilar.
 
@@ -81,29 +81,44 @@ cd app
 
 Todo está bien si el resumen final no dice `failed`. pytest crea una base temporal y la borra al terminar: no toca los datos de ejemplo.
 
-Carga y estrés, contra el sistema en EC2, con la IP del PC permitida en el Security Group:
+Carga y estrés, desde el PC contra el sistema en EC2, antes de cargar datos reales:
 
-```powershell
-cd app
-$env:DEMO_PASSWORD = "<valor de app/.env>"
-uv run --no-project --with locust locust -f pruebas_carga/locustfile.py --host https://203.0.113.10 --headless -u 20 -r 5 -t 3m
-```
+1. En la instancia, crear 200 órdenes de prueba y dejar anotando CPU y RAM cada 2 segundos:
+   ```bash
+   cd ~/kotoduo
+   sudo docker compose -p kotoduo exec web python manage.py seed_demo --carga 195
+   bash app/pruebas_carga/recursos.sh ~/recursos.csv
+   ```
+2. En el PC, carga normal de 20 usuarios y después estrés subiendo de a 1 usuario por segundo hasta 80:
+   ```powershell
+   cd app
+   $env:DEMO_PASSWORD = "<valor de app/.env>"
+   $env:REGISTRO = "carga.csv"
+   uv run --no-project --with locust locust -f pruebas_carga/locustfile.py --host https://kotoduo.duckdns.org --headless -u 20 -r 5 -t 5m
+   $env:REGISTRO = "estres.csv"
+   uv run --no-project --with locust locust -f pruebas_carga/locustfile.py --host https://kotoduo.duckdns.org --headless -u 80 -r 1 -t 3m
+   ```
+3. En la instancia, detener `recursos.sh` con Ctrl+C y revisar que ningún avance quedó registrado dos veces:
+   ```bash
+   sudo docker compose -p kotoduo exec -T web python manage.py shell < app/pruebas_carga/integridad.py
+   ```
 
-Para tener 200 órdenes de prueba: `.venv\Scripts\python manage.py seed_demo --carga 195`.
+`carga.csv` trae, además de cada petición, cuánto tarda un avance del operario en verse en el tablero de la líder (`avance_en_tablero`). Al terminar, borrar los datos de prueba como dice la nota del paso 6.
 
 ## 4. Despliegue en AWS EC2 (Docker)
 
-El sistema corre en una instancia EC2 de AWS con Docker: Nginx, Django con Gunicorn y PostgreSQL 17, cada uno en su contenedor. Se entra por la IP pública de la instancia con HTTPS; el certificado de Let's Encrypt es para la IP, sin dominio. La instancia no necesita Python ni PostgreSQL: Docker los trae. En los ejemplos, `203.0.113.10` es la IP elástica de la instancia.
+El sistema corre en una instancia EC2 de AWS con Docker: Nginx, Django con Gunicorn y PostgreSQL 17, cada uno en su contenedor. Se entra con HTTPS por un subdominio gratuito de DuckDNS que apunta a la IP elástica de la instancia; el certificado es de Let's Encrypt. La instancia no necesita Python ni PostgreSQL: Docker los trae. En los ejemplos, `203.0.113.10` es la IP elástica y `kotoduo.duckdns.org` el subdominio.
 
 1. En la consola de EC2, crear la instancia:
    - Imagen Ubuntu Server 24.04 LTS (x86_64), tipo `t3.small`, disco de 20 GB `gp3`.
    - Par de llaves: guardar el `.pem` en el PC del responsable, nunca en el repositorio.
-   - Asociarle una IP elástica, para que la dirección no cambie al detener la instancia: el certificado y `ALLOWED_HOSTS` dependen de ella.
+   - Asociarle una IP elástica, para que la dirección no cambie al detener la instancia.
+   - En [duckdns.org](https://www.duckdns.org), iniciar sesión, crear el subdominio y poner la IP elástica en `current ip`. Como la IP elástica no cambia, no hay que actualizarlo después. El token de DuckDNS se guarda como una clave: permite cambiar a qué IP apunta el subdominio.
    - Reglas de entrada del Security Group:
 
      | Puerto | Origen | Para qué |
      |---|---|---|
-     | 443 | IP pública del local, `/32` | El sistema |
+     | 443 | `0.0.0.0/0` | El sistema, también desde los celulares con datos móviles |
      | 80 | `0.0.0.0/0` | Emitir y renovar el certificado; Nginx solo redirige al 443 |
      | 22 | IP del equipo, `/32` | SSH y FileZilla |
 
@@ -132,18 +147,18 @@ El sistema corre en una instancia EC2 de AWS con Docker: Nginx, Django con Gunic
 4. Abrir `app/.env` con `nano app/.env` y completar:
    - `SECRET_KEY`: pegar lo que muestra `python3 -c "import secrets; print(secrets.token_urlsafe(50))"`.
    - `DB_USER=kotoduo_app` y `DB_PASSWORD` con una clave nueva: es el usuario con que la aplicación entra a la base.
-   - `ALLOWED_HOSTS=203.0.113.10`, con la IP elástica.
+   - `ALLOWED_HOSTS=kotoduo.duckdns.org,203.0.113.10`, con el subdominio y la IP elástica. La IP sirve para entrar si DuckDNS no responde; el navegador mostrará una advertencia porque el certificado es del subdominio.
    - Opcional, `WEB_CONCURRENCY`: procesos de Gunicorn, por defecto 3. En una instancia de 1 GB, usar 2.
 
    Abrir `deploy/db.env` con `nano deploy/db.env` y poner en `DB_ADMIN_PASSWORD` otra clave distinta: es el usuario dueño de la base, que solo usan las migraciones. La base toma las dos claves la primera vez que parte; cambiarlas después no cambia las de la base.
-5. Obtener el certificado HTTPS de la IP, antes del primer `up`:
+5. Obtener el certificado HTTPS del subdominio, antes del primer `up`. `getent hosts kotoduo.duckdns.org` debe mostrar la IP elástica:
 
    ```bash
    sudo snap install --classic certbot
-   sudo certbot certonly --standalone --preferred-profile shortlived --ip-address 203.0.113.10 --cert-name kotoduo --register-unsafely-without-email --agree-tos -n
+   sudo certbot certonly --standalone -d kotoduo.duckdns.org --cert-name kotoduo --register-unsafely-without-email --agree-tos -n
    ```
 
-   El certificado dura 6 días y certbot lo renueva solo dos veces al día.
+   El certificado dura 90 días y certbot lo renueva solo cuando faltan 30.
 6. Levantar el sistema y crear la cuenta del desarrollador:
 
    ```bash
@@ -153,7 +168,7 @@ El sistema corre en una instancia EC2 de AWS con Docker: Nginx, Django con Gunic
    ```
 
    `ps` debe mostrar `db`, `web` y `nginx` en estado `Up`; `migrar` aplica las migraciones y termina.
-7. Dejar la renovación sin detener Nginx, recargarlo con cada certificado nuevo y renovar al encender:
+7. Dejar la renovación sin detener Nginx y recargarlo con cada certificado nuevo:
 
    ```bash
    sudo mkdir -p /var/www/certbot
@@ -162,14 +177,12 @@ El sistema corre en una instancia EC2 de AWS con Docker: Nginx, Django con Gunic
    sudo chmod +x /etc/letsencrypt/renewal-hooks/deploy/recargar-nginx.sh
    sudo certbot renew --dry-run
    ```
-
-   En `sudo crontab -e` agregar `@reboot sleep 120 && /snap/bin/certbot renew -q`, para renovar si la instancia estuvo detenida más de 6 días.
-8. Iniciar sesión en `https://203.0.113.10` con la cuenta del paso 6 y, en **Administración**, crear las áreas, los tipos de trabajo con sus etapas y un usuario por trabajador, con su rol y, si es operario, su área. Crear también la cuenta de Administración de la empresa: la del paso 6 es solo del desarrollador.
-9. En cada celular, conectado al internet del local, abrir `https://203.0.113.10` y elegir «Agregar a pantalla de inicio».
+8. Iniciar sesión en `https://kotoduo.duckdns.org` con la cuenta del paso 6 y, en **Administración**, crear las áreas, los tipos de trabajo con sus etapas y un usuario por trabajador, con su rol y, si es operario, su área. Crear también la cuenta de Administración de la empresa: la del paso 6 es solo del desarrollador.
+9. En cada celular, conectado al internet del local, abrir `https://kotoduo.duckdns.org` y elegir «Agregar a pantalla de inicio».
 
 No usar `seed_demo` con datos reales: crea usuarios de ejemplo que comparten una contraseña. Si se usó para pruebas, antes del uso real borrar todo con `sudo docker compose -p kotoduo down -v` y repetir desde el paso 6.
 
-En AWS Academy Learner Lab la instancia se detiene al cerrar la sesión y vuelve a encender al abrirla: Docker levanta los contenedores y el `@reboot` renueva el certificado. Antes de cerrar la sesión, respaldar y bajar el respaldo al PC (sección 5).
+En AWS Academy Learner Lab la instancia se detiene al cerrar la sesión y vuelve a encender al abrirla: Docker levanta los contenedores, y el certificado de 90 días sigue vigente aunque la instancia pase días detenida. Antes de cerrar la sesión, respaldar y bajar el respaldo al PC (sección 5).
 
 | Para | Comando, desde la carpeta `kotoduo` |
 |---|---|
@@ -189,7 +202,7 @@ Nginx atiende HTTPS, sirve los archivos estáticos y pasa el resto a Gunicorn, c
 
 ### Acceso desde otra red
 
-El Security Group solo deja entrar al 443 desde la IP del local. Para entrar desde otra red, agregar esa IP en las reglas de entrada mientras se necesite y quitarla después. Si alguien necesita entrar siempre desde fuera, el próximo paso es una VPN con WireGuard en la instancia. No abrir el 443 a `0.0.0.0/0`: dejaría el inicio de sesión expuesto a cualquiera.
+El 443 está abierto a cualquier IP para que los operarios entren también con datos móviles. Protegen el inicio de sesión el bloqueo tras 5 intentos fallidos, HTTPS y el registro `seguridad.log`, que se revisa cada semana. Para cerrarlo, dejar el 443 solo para la IP del local en el Security Group, o una VPN con WireGuard si alguien debe entrar siempre desde fuera.
 
 ## 5. Respaldo y restauración
 

@@ -11,6 +11,8 @@ AVANZAR = "avanzar"
 DETENER = "detener"
 REANUDAR = "reanudar"
 PEDIR_CAMBIO = "pedir_cambio"
+DEVOLVER = "devolver"
+ANULAR = "anular"
 ADMINISTRAR = "administrar"
 
 MATRIZ = {
@@ -21,8 +23,10 @@ MATRIZ = {
     ASIGNAR: {Rol.ADMIN, Rol.LIDER},
     AVANZAR: {Rol.ADMIN, Rol.LIDER, Rol.OPERARIO},
     DETENER: {Rol.ADMIN, Rol.LIDER, Rol.VENTAS, Rol.DISENO, Rol.OPERARIO},
-    REANUDAR: {Rol.LIDER},
+    REANUDAR: {Rol.ADMIN, Rol.LIDER, Rol.VENTAS},
     PEDIR_CAMBIO: {Rol.OPERARIO},
+    DEVOLVER: {Rol.ADMIN, Rol.LIDER},
+    ANULAR: {Rol.ADMIN, Rol.LIDER, Rol.VENTAS},
     ADMINISTRAR: {Rol.ADMIN},
 }
 
@@ -34,9 +38,9 @@ def puede(usuario, accion, orden=None):
         return False
     if orden is None:
         return True
-    if accion == EDITAR_ORDEN and usuario.rol == Rol.VENTAS:
+    if accion in (EDITAR_ORDEN, ANULAR) and usuario.rol == Rol.VENTAS:
         return orden.creada_por_id == usuario.pk
-    if accion == AVANZAR and usuario.rol == Rol.OPERARIO:
+    if accion in (AVANZAR, DETENER) and usuario.rol == Rol.OPERARIO:
         return orden.etapa_actual is not None and orden.etapa_actual.area_id == usuario.area_id
     return True
 

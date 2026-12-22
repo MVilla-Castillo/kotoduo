@@ -142,13 +142,13 @@ def test_cp16_doble_envio_muestra_aviso(client, usuarios, orden_en_costura):
     url = reverse("orden_avanzar", args=[orden_en_costura.codigo])
     datos = {"etapa": orden_en_costura.etapa_actual_id}
     entrar(client, usuarios["op_prod"]).post(url, datos)
-    assert "ya fue avanzada" in client.post(url, datos, follow=True).content.decode()
+    assert "Esta etapa ya se registró o la orden cambió" in client.post(url, datos, follow=True).content.decode()
 
 
 def test_cp17_cada_rol_recibe_403_en_acciones_ajenas(client, usuarios, orden):
     ajenas = {
         "diseno": ["orden_avanzar", "orden_asignar", "orden_reanudar", "diseno_cliente", "orden_editar"],
-        "ventas": ["orden_avanzar", "orden_asignar", "orden_reanudar", "diseno_subir"],
+        "ventas": ["orden_avanzar", "orden_asignar", "orden_devolver", "diseno_subir"],
         "op_prod": ["orden_asignar", "orden_reanudar", "diseno_subir", "diseno_cliente", "orden_editar"],
     }
     for usuario, acciones in ajenas.items():
@@ -159,8 +159,10 @@ def test_cp17_cada_rol_recibe_403_en_acciones_ajenas(client, usuarios, orden):
             assert respuesta.status_code == 403, (usuario, accion)
 
 
-def test_acciones_solo_por_post(client, usuarios, orden):
-    assert entrar(client, usuarios["lider"]).get(reverse("orden_asignar", args=[orden.codigo])).status_code == 405
+def test_accion_abierta_sin_post_vuelve_a_la_orden_con_aviso(client, usuarios, orden):
+    respuesta = entrar(client, usuarios["lider"]).get(reverse("orden_asignar", args=[orden.codigo]), follow=True)
+    assert respuesta.redirect_chain[-1][0] == orden.get_absolute_url()
+    assert "La acción no se registró" in respuesta.content.decode()
 
 
 def test_historial_solo_para_administracion(client, usuarios, orden_en_costura):
@@ -222,8 +224,7 @@ def test_refresco_de_mi_area_envia_solo_la_cola(client, usuarios, orden_en_costu
 
 def test_mi_area_avisa_si_cambia_el_trabajo_en_curso(client, usuarios, orden_en_costura):
     entrar(client, usuarios["op_prod"])
-    firma = f"{orden_en_costura.codigo}:{orden_en_costura.etapa_actual_id}"
-    assert f"?actual={firma.replace(':', '%3A')}" in client.get(reverse("mi_area")).content.decode()
+    firma = client.get(reverse("mi_area")).context["firma"]
     url = reverse("mi_area") + f"?actual={firma}"
     assert "Sus trabajos cambiaron" not in client.get(url, HTTP_HX_REQUEST="true").content.decode()
     services.avanzar(orden_en_costura, usuarios["lider"], orden_en_costura.etapa_actual_id)
