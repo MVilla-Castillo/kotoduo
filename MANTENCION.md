@@ -1,6 +1,6 @@
 # Plan de mantención
 
-Cómo se mantiene el sistema en el servidor del local después de instalarlo. Sigue los 4 tipos de mantenimiento de la norma ISO/IEC/IEEE 14764: correctivo, adaptativo, perfectivo y preventivo. Los comandos están en el [README](README.md).
+Cómo se mantiene el sistema en la instancia EC2 de AWS después de instalarlo. Sigue los 4 tipos de mantenimiento de la norma ISO/IEC/IEEE 14764: correctivo, adaptativo, perfectivo y preventivo. Los comandos están en el [README](README.md).
 
 ## Roles
 
@@ -81,9 +81,9 @@ Ya configurado en el repositorio: `seguridad.log` rota a los 5 MB y guarda 5 arc
 
 | Paso | Responsable | Se da por cerrado cuando |
 |---|---|---|
-| Instalar en el servidor del local siguiendo el README | Responsable técnico | `docker compose ps` muestra `db`, `web` y `nginx` en `Up` |
-| HTTPS con un certificado propio instalado en los celulares | Responsable técnico | ZAP sin alertas con HTTPS y HSTS activo |
-| Respaldo diario con cron y copia fuera del local | Responsable técnico y Administración | 7 respaldos diarios seguidos y una restauración de prueba |
+| Instalar en EC2 siguiendo el README | Responsable técnico | `docker compose ps` muestra `db`, `web` y `nginx` en `Up` |
+| HTTPS con el certificado de Let's Encrypt para la IP | Responsable técnico | `certbot renew --dry-run` sin errores y ZAP sin alertas con HTTPS y HSTS activo |
+| Respaldo diario con cron y copia en el PC | Responsable técnico y Administración | 7 respaldos diarios seguidos y una restauración de prueba |
 | Prueba con 5 operarios (CP-22) | Responsable de usabilidad | Éxito ≥ 80 % y satisfacción ≥ 4 de 5 |
 | Repetir la prueba de carga (CP-23) en el servidor real | Responsable técnico | p95 ≤ 2 s con 20 usuarios |
 

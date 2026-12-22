@@ -81,28 +81,42 @@ cd app
 
 Todo está bien si el resumen final no dice `failed`. pytest crea una base temporal y la borra al terminar: no toca los datos de ejemplo.
 
-Carga y estrés, con el sistema encendido (por ejemplo, el de Docker en el puerto 8080):
+Carga y estrés, contra el sistema en EC2, con la IP del PC permitida en el Security Group:
 
 ```powershell
 cd app
 $env:DEMO_PASSWORD = "<valor de app/.env>"
-uv run --no-project --with locust locust -f pruebas_carga/locustfile.py --host http://localhost:8080 --headless -u 20 -r 5 -t 3m
+uv run --no-project --with locust locust -f pruebas_carga/locustfile.py --host https://203.0.113.10 --headless -u 20 -r 5 -t 3m
 ```
 
 Para tener 200 órdenes de prueba: `.venv\Scripts\python manage.py seed_demo --carga 195`.
 
-## 4. Despliegue en el servidor del local (Linux con Docker)
+## 4. Despliegue en AWS EC2 (Docker)
 
-El sistema corre en el servidor Linux del local con Docker. Los celulares y PC del taller entran por la red Wi-Fi del local; no se publica en internet. El servidor no necesita Python ni PostgreSQL: Docker los trae. Requisitos: Linux de 64 bits con systemd, Docker Engine con el plugin Compose v2 y una IP fija en la red del local. Los comandos son para Ubuntu o Debian; la instalación se probó en Ubuntu 24.04.
+El sistema corre en una instancia EC2 de AWS con Docker: Nginx, Django con Gunicorn y PostgreSQL 17, cada uno en su contenedor. Se entra por la IP pública de la instancia con HTTPS; el certificado de Let's Encrypt es para la IP, sin dominio. La instancia no necesita Python ni PostgreSQL: Docker los trae. En los ejemplos, `203.0.113.10` es la IP elástica de la instancia.
 
-1. Instalar Git, Docker Engine y el plugin Compose siguiendo la [guía oficial](https://docs.docker.com/engine/install/), y dejar Docker como servicio que parte con el equipo:
+1. En la consola de EC2, crear la instancia:
+   - Imagen Ubuntu Server 24.04 LTS (x86_64), tipo `t3.small`, disco de 20 GB `gp3`.
+   - Par de llaves: guardar el `.pem` en el PC del responsable, nunca en el repositorio.
+   - Asociarle una IP elástica, para que la dirección no cambie al detener la instancia: el certificado y `ALLOWED_HOSTS` dependen de ella.
+   - Reglas de entrada del Security Group:
+
+     | Puerto | Origen | Para qué |
+     |---|---|---|
+     | 443 | IP pública del local, `/32` | El sistema |
+     | 80 | `0.0.0.0/0` | Emitir y renovar el certificado; Nginx solo redirige al 443 |
+     | 22 | IP del equipo, `/32` | SSH y FileZilla |
+
+     Docker publica los puertos por su cuenta y no respeta `ufw`: el firewall es el Security Group.
+2. Entrar por SSH desde el PC (`ssh -i kotoduo.pem ubuntu@203.0.113.10`), dejar la hora de Chile y 2 GB de memoria virtual:
 
    ```bash
-   sudo systemctl enable --now docker
+   sudo timedatectl set-timezone America/Santiago
+   sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+   echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
    ```
 
-   Así, después de un corte de luz, Docker parte al encender el servidor y levanta solo los contenedores.
-2. En la configuración del router del local, sección DHCP o reserva de direcciones, reservar una IP fija para el servidor, por ejemplo `192.168.1.50`. `ip link` muestra la dirección MAC que pide el router.
+   Instalar Docker Engine y el plugin Compose siguiendo la [guía oficial](https://docs.docker.com/engine/install/ubuntu/) y dejarlo como servicio: `sudo systemctl enable --now docker`. Así los contenedores vuelven a partir solos cada vez que la instancia enciende.
 3. Descargar el código y crear la configuración:
 
    ```bash
@@ -114,15 +128,23 @@ El sistema corre en el servidor Linux del local con Docker. Los celulares y PC d
    cp deploy/db.env.example deploy/db.env
    ```
 
-   `git tag` lista las versiones; usar la más nueva en vez de `v1.0`.
+   `git tag` lista las versiones; usar la más nueva en vez de `v1.0`. Si se sube con FileZilla, subir el ZIP de la versión descargado desde GitHub, no la carpeta del PC: trae `.venv` y scripts con fin de línea de Windows que impiden crear el usuario de la base.
 4. Abrir `app/.env` con `nano app/.env` y completar:
    - `SECRET_KEY`: pegar lo que muestra `python3 -c "import secrets; print(secrets.token_urlsafe(50))"`.
    - `DB_USER=kotoduo_app` y `DB_PASSWORD` con una clave nueva: es el usuario con que la aplicación entra a la base.
-   - `ALLOWED_HOSTS=localhost,127.0.0.1,192.168.1.50`, con la IP del paso 2.
-   - Opcional, `WEB_CONCURRENCY`: cuántos procesos de Gunicorn atienden a la vez. Por defecto 3; como punto de partida, el doble de los núcleos del servidor más uno. Para cambiarlo después basta editarlo y repetir el `up` del paso 5, sin tocar código.
+   - `ALLOWED_HOSTS=203.0.113.10`, con la IP elástica.
+   - Opcional, `WEB_CONCURRENCY`: procesos de Gunicorn, por defecto 3. En una instancia de 1 GB, usar 2.
 
    Abrir `deploy/db.env` con `nano deploy/db.env` y poner en `DB_ADMIN_PASSWORD` otra clave distinta: es el usuario dueño de la base, que solo usan las migraciones. La base toma las dos claves la primera vez que parte; cambiarlas después no cambia las de la base.
-5. Levantar el sistema y crear la cuenta del desarrollador:
+5. Obtener el certificado HTTPS de la IP, antes del primer `up`:
+
+   ```bash
+   sudo snap install --classic certbot
+   sudo certbot certonly --standalone --preferred-profile shortlived --ip-address 203.0.113.10 --cert-name kotoduo --register-unsafely-without-email --agree-tos -n
+   ```
+
+   El certificado dura 6 días y certbot lo renueva solo dos veces al día.
+6. Levantar el sistema y crear la cuenta del desarrollador:
 
    ```bash
    sudo docker compose --env-file app/.env --env-file deploy/db.env -p kotoduo up --build -d
@@ -130,20 +152,31 @@ El sistema corre en el servidor Linux del local con Docker. Los celulares y PC d
    sudo docker compose -p kotoduo exec web python manage.py createsuperuser
    ```
 
-   `ps` debe mostrar `db`, `web` y `nginx` en estado `Up`; `migrar` aplica las migraciones y termina. Docker abre el puerto 8080 por su cuenta: no hace falta tocar el firewall. El router no debe redirigir ese puerto a internet.
-6. Iniciar sesión en `http://192.168.1.50:8080` con la cuenta del paso 5 y, en **Administración**, crear las áreas, los tipos de trabajo con sus etapas y un usuario por trabajador, con su rol y, si es operario, su área. Crear también la cuenta de Administración de la empresa: la del paso 5 es solo del desarrollador.
-7. En cada celular, conectarse al Wi-Fi del local, abrir `http://192.168.1.50:8080` y elegir «Agregar a pantalla de inicio».
+   `ps` debe mostrar `db`, `web` y `nginx` en estado `Up`; `migrar` aplica las migraciones y termina.
+7. Dejar la renovación sin detener Nginx, recargarlo con cada certificado nuevo y renovar al encender:
 
-No usar `seed_demo` en el servidor real: crea usuarios de ejemplo que comparten una contraseña conocida.
+   ```bash
+   sudo mkdir -p /var/www/certbot
+   sudo certbot reconfigure --cert-name kotoduo --webroot -w /var/www/certbot
+   printf '#!/bin/sh\ndocker exec kotoduo-nginx-1 nginx -s reload\n' | sudo tee /etc/letsencrypt/renewal-hooks/deploy/recargar-nginx.sh
+   sudo chmod +x /etc/letsencrypt/renewal-hooks/deploy/recargar-nginx.sh
+   sudo certbot renew --dry-run
+   ```
+
+   En `sudo crontab -e` agregar `@reboot sleep 120 && /snap/bin/certbot renew -q`, para renovar si la instancia estuvo detenida más de 6 días.
+8. Iniciar sesión en `https://203.0.113.10` con la cuenta del paso 6 y, en **Administración**, crear las áreas, los tipos de trabajo con sus etapas y un usuario por trabajador, con su rol y, si es operario, su área. Crear también la cuenta de Administración de la empresa: la del paso 6 es solo del desarrollador.
+9. En cada celular, conectado al internet del local, abrir `https://203.0.113.10` y elegir «Agregar a pantalla de inicio».
+
+No usar `seed_demo` con datos reales: crea usuarios de ejemplo que comparten una contraseña. Si se usó para pruebas, antes del uso real borrar todo con `sudo docker compose -p kotoduo down -v` y repetir desde el paso 6.
+
+En AWS Academy Learner Lab la instancia se detiene al cerrar la sesión y vuelve a encender al abrirla: Docker levanta los contenedores y el `@reboot` renueva el certificado. Antes de cerrar la sesión, respaldar y bajar el respaldo al PC (sección 5).
 
 | Para | Comando, desde la carpeta `kotoduo` |
 |---|---|
 | Ver los registros | `sudo docker compose -p kotoduo logs -f web` |
 | Detener | `sudo docker compose -p kotoduo down`. Nunca agregar `-v`: borra la base y los diseños |
 
-Nginx sirve los archivos estáticos y pasa el resto a Gunicorn, con 3 procesos salvo que `WEB_CONCURRENCY` diga otro número, que usa PostgreSQL 17. Los datos, los diseños y los registros quedan en volúmenes de Docker. La aplicación entra a PostgreSQL con un usuario que solo lee y escribe filas: no puede crear ni borrar tablas, vaciar tablas ni desactivar triggers. Docker guarda hasta 30 MB de registros por contenedor y `seguridad.log` rota a los 5 MB, con 5 copias. Docker corre como servicio del sistema y `restart: unless-stopped` vuelve a levantar los contenedores cada vez que el servidor parte.
-
-Pendiente antes del uso real: un certificado HTTPS propio del servidor en Nginx, instalado en los celulares de la empresa; después, quitar `SECURE_SSL_REDIRECT=False` y `COOKIES_SEGURAS=False` de `docker-compose.yml`.
+Nginx atiende HTTPS, sirve los archivos estáticos y pasa el resto a Gunicorn, con 3 procesos salvo que `WEB_CONCURRENCY` diga otro número, que usa PostgreSQL 17. La base no publica su puerto: solo la ven los otros contenedores. Los datos, los diseños y los registros quedan en volúmenes de Docker, en el disco de la instancia. La aplicación entra a PostgreSQL con un usuario que solo lee y escribe filas: no puede crear ni borrar tablas, vaciar tablas ni desactivar triggers. Docker guarda hasta 30 MB de registros por contenedor y `seguridad.log` rota a los 5 MB, con 5 copias. Al terminar (no detener) la instancia, AWS borra su disco: activar la protección contra terminación.
 
 ### Versiones
 
@@ -151,12 +184,12 @@ Pendiente antes del uso real: un certificado HTTPS propio del servidor en Nginx,
 
 | Para | Comandos, desde la carpeta `kotoduo` |
 |---|---|
-| Instalar una versión nueva | `sudo bash deploy/respaldo.sh`, `git fetch --tags`, `git checkout v1.1` y repetir el `up` del paso 5 |
-| Volver a la versión anterior | `git checkout v1.0` y repetir el `up` del paso 5. Si la versión nueva traía cambios en la base (migraciones nuevas), usar además el respaldo tomado antes de instalarla, como dice la sección 5 |
+| Instalar una versión nueva | `sudo bash deploy/respaldo.sh`, `git fetch --tags`, `git checkout v1.1` y repetir el `up` del paso 6 |
+| Volver a la versión anterior | `git checkout v1.0` y repetir el `up` del paso 6. Si la versión nueva traía cambios en la base (migraciones nuevas), usar además el respaldo tomado antes de instalarla, como dice la sección 5 |
 
-### Acceso desde fuera del local (próximo paso, no implementado)
+### Acceso desde otra red
 
-Hoy solo se entra desde el Wi-Fi del local. Si alguien necesita entrar desde fuera, la opción prevista es una VPN con WireGuard en el servidor o en el router: la persona conecta su celular a la VPN y abre la misma dirección `http://192.168.1.50:8080`. El sistema sigue sin publicarse en internet: el router solo abre el puerto UDP de WireGuard, que no responde a quien no tenga una llave. Cada persona tiene su propia llave, que se revoca cuando deja la empresa. No redirigir el puerto 8080 a internet: dejaría el inicio de sesión expuesto a cualquiera.
+El Security Group solo deja entrar al 443 desde la IP del local. Para entrar desde otra red, agregar esa IP en las reglas de entrada mientras se necesite y quitarla después. Si alguien necesita entrar siempre desde fuera, el próximo paso es una VPN con WireGuard en la instancia. No abrir el 443 a `0.0.0.0/0`: dejaría el inicio de sesión expuesto a cualquiera.
 
 ## 5. Respaldo y restauración
 
@@ -171,10 +204,12 @@ Guarda en `/var/backups/kotoduo/<fecha>` la base (`pg_dump`), los diseños (`med
 Respaldo diario automático: abrir `sudo crontab -e` y agregar esta línea, con la ruta donde quedó la carpeta `kotoduo`:
 
 ```
-0 23 * * * bash /home/usuario/kotoduo/deploy/respaldo.sh >> /var/log/kotoduo-respaldo.log 2>&1
+0 23 * * * bash /home/ubuntu/kotoduo/deploy/respaldo.sh >> /var/log/kotoduo-respaldo.log 2>&1
 ```
 
-Regla 3-2-1: una vez a la semana, copiar `/var/backups/kotoduo` a un disco externo y a una carpeta en la nube, por ejemplo `sudo rsync -a /var/backups/kotoduo/ /media/disco/kotoduo/`.
+Si la instancia está detenida a las 23:00, el respaldo de cron no corre: en Learner Lab, ejecutar `sudo bash deploy/respaldo.sh` antes de cerrar la sesión.
+
+Regla 3-2-1: los respaldos quedan en el mismo disco de la instancia. Bajarlos al PC con FileZilla o con `scp -i kotoduo.pem -r ubuntu@203.0.113.10:/var/backups/kotoduo .`, y una vez a la semana copiarlos a un disco externo.
 
 Prueba de restauración, una vez al mes:
 
@@ -187,7 +222,7 @@ Comprueba las huellas y rechaza un respaldo alterado, restaura en la base nueva 
 Usar un respaldo después de una falla:
 
 1. Restaurarlo en una base nueva: `sudo bash deploy/restaurar.sh /var/backups/kotoduo/<fecha> kotoduo_15dic`.
-2. En `app/.env`, cambiar `DB_NAME=kotoduo_15dic` y repetir el `up` del paso 5 de la sección 4.
+2. En `app/.env`, cambiar `DB_NAME=kotoduo_15dic` y repetir el `up` del paso 6 de la sección 4.
 3. Recuperar los diseños: `sudo docker compose -p kotoduo exec -T web tar -C /app -xzf - < /var/backups/kotoduo/<fecha>/media.tar.gz`.
 
 La base anterior queda intacta para revisar qué pasó.
