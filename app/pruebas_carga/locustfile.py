@@ -75,7 +75,7 @@ class Usuario(HttpUser):
 class Tablero(Usuario):
     weight = 4
     wait_time = between(4, 6)
-    cuentas = ["admin", "ventas", "diseno"]
+    cuentas = ["ventas", "diseno"]
 
     @task
     def refrescar(self):

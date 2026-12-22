@@ -38,7 +38,7 @@ Vuelta atrás: si una versión falla, se vuelve a la etiqueta anterior. Si la ve
 | Nginx | 1.30 (rama estable) | Cuando sale la estable siguiente, cada abril | Cambiar de rama estable una vez al año |
 | Sistema operativo del servidor | Según la distribución | Según la distribución | Actualizaciones de seguridad automáticas, por ejemplo `unattended-upgrades` en Ubuntu |
 | Dependencias de Python | Fijadas en `requirements.txt` | Según cada proyecto | `pip-audit` en cada cambio y una revisión al mes |
-| Subdominio de DuckDNS | Servicio gratuito | Sin fecha | Si deja de responder, se entra por la IP con advertencia del navegador; pasar a un dominio propio |
+| Certificado de Let's Encrypt para la IP | 6 días | Se renueva solo | certbot lo renueva dos veces al día y al encender la instancia; `certbot renew --dry-run` una vez al mes |
 | Ley 21.719 de datos personales | Entra en vigencia en 2027; hasta entonces rige la Ley 19.628 | — | Acordar con Kotoduo cuánto tiempo se guardan los registros con usuario e IP; declarar que los datos están en una región de AWS en Estados Unidos |
 
 Se planifica con un año de margen: después del fin de soporte no hay parches de seguridad.
@@ -83,7 +83,7 @@ Ya configurado en el repositorio: `seguridad.log` rota a los 5 MB y guarda 5 arc
 | Paso | Responsable | Se da por cerrado cuando |
 |---|---|---|
 | Instalar en EC2 siguiendo el README | Responsable técnico | `docker compose ps` muestra `db`, `web` y `nginx` en `Up` |
-| HTTPS con el certificado de Let's Encrypt para el subdominio de DuckDNS | Responsable técnico | `certbot renew --dry-run` sin errores y ZAP sin alertas con HTTPS y HSTS activo |
+| HTTPS con el certificado de Let's Encrypt para la IP | Responsable técnico | `certbot renew --dry-run` sin errores y ZAP sin alertas con HTTPS y HSTS activo |
 | Respaldo diario con cron y copia desde Administración → Respaldos | Responsable técnico y Administración | 7 respaldos diarios seguidos, una descarga de Administración y una restauración de prueba con ese archivo |
 | Prueba con 5 operarios (CP-22) | Responsable de usabilidad | Éxito ≥ 80 % y satisfacción ≥ 4 de 5 |
 | Repetir la prueba de carga (CP-23) en el servidor real | Responsable técnico | p95 ≤ 2 s con 20 usuarios |
