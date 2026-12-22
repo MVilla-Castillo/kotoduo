@@ -114,6 +114,7 @@ STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_ROOT = BASE_DIR / "media"
+RESPALDOS_DIR = Path(env("RESPALDOS_DIR", default=str(BASE_DIR / "respaldos")))
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 LOG_DIR = BASE_DIR / "logs"

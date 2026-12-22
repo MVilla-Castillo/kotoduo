@@ -21,3 +21,5 @@ deploy/db.env
 
 # Documentación del proyecto: solo en local
 docs/
+
+app/respaldos/

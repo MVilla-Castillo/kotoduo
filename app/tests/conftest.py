@@ -19,6 +19,7 @@ def archivo_png(nombre="diseno.png"):
 @pytest.fixture(autouse=True)
 def media_temporal(settings, tmp_path):
     settings.MEDIA_ROOT = tmp_path / "media"
+    settings.RESPALDOS_DIR = tmp_path / "respaldos"
 
 
 @pytest.fixture

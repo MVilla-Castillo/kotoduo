@@ -1,3 +1,6 @@
+import io
+import tarfile
+
 from django.urls import reverse
 
 from cuentas.models import Rol, Usuario
@@ -6,7 +9,7 @@ from produccion.models import Area, TipoTrabajo
 
 from .conftest import CLAVE
 
-PANTALLAS = ["panel", "usuario_nuevo", "area_nueva", "tipo_nuevo"]
+PANTALLAS = ["panel", "usuario_nuevo", "area_nueva", "tipo_nuevo", "respaldos"]
 NUEVA_CLAVE = "Taller-Kotoduo-77"
 
 
@@ -134,3 +137,37 @@ def test_cp19_ruta_exige_una_etapa_y_agrega_al_final(client, usuarios, areas, ti
     assert list(tipo.etapas.values_list("secuencia", "nombre")) == [
         (1, "Sublimado"), (2, "Costura"), (3, "Embalaje"), (4, "Control de calidad"),
     ]
+
+
+def crear_respaldo(settings, nombre):
+    carpeta = settings.RESPALDOS_DIR / nombre
+    carpeta.mkdir(parents=True)
+    for archivo in ["base.dump", "media.tar.gz", "sha256.txt"]:
+        (carpeta / archivo).write_bytes(b"datos")
+
+
+def test_administracion_descarga_el_respaldo(client, usuarios, settings, caplog):
+    crear_respaldo(settings, "2026-12-21_230000")
+    crear_respaldo(settings, "2026-12-22_230000")
+    (settings.RESPALDOS_DIR / "otra").mkdir()
+    client.force_login(usuarios["admin"])
+    html = client.get(reverse("respaldos")).content.decode()
+    assert html.index("22-12-2026 23:00") < html.index("21-12-2026 23:00")
+    assert "otra" not in html
+    respuesta = client.get(reverse("respaldo_descargar", args=["2026-12-22_230000"]))
+    assert respuesta["Content-Disposition"] == 'attachment; filename="kotoduo_2026-12-22_230000.tar"'
+    with tarfile.open(fileobj=io.BytesIO(b"".join(respuesta.streaming_content))) as tar:
+        assert sorted(tar.getnames())[1:] == [
+            "2026-12-22_230000/base.dump", "2026-12-22_230000/media.tar.gz", "2026-12-22_230000/sha256.txt",
+        ]
+    respuesta.close()
+    assert "RESPALDO_DESCARGADO respaldo=2026-12-22_230000 por=admin" in caplog.text
+
+
+def test_descarga_de_respaldo_solo_para_administracion_y_nombres_validos(client, usuarios, settings):
+    crear_respaldo(settings, "2026-12-22_230000")
+    client.force_login(usuarios["lider"])
+    assert client.get(reverse("respaldo_descargar", args=["2026-12-22_230000"])).status_code == 403
+    client.force_login(usuarios["admin"])
+    for nombre in ["otra", "..", "2026-12-23_230000"]:
+        assert client.get(reverse("respaldo_descargar", args=[nombre])).status_code == 404, nombre
